@@ -604,3 +604,21 @@ for(const retry of [{mode:'reply',text:'Try reading just this line again.'},{mod
  else assert.equal(response.verse,false)
 }
 console.log('Direct speech, rewrite limit and crisis override passed')
+for(const [lang,line,expected] of [[0,'Take your time. What happened?','Take your time.'],[1,'मैं सुन रहा हूँ। क्या हुआ?','मैं सुन रहा हूँ।'],[2,'Aaram se bolo. Kya hua?','Aaram se bolo.']]){
+ for(const sample of [line,'Still there？','“Really?”']){
+ const turns=[{mode:'listen'},{mode:'reply',text:sample},{mode:'reply',text:sample}]
+ const answer=await guide(async()=>({choices:[{message:{content:JSON.stringify(turns.shift())}}]}),book,[{role:'user',content:'Hello'}],lang)
+ assert(!/[?？؟]/.test(answer.text))
+ if(sample===line)assert.equal(answer.text,expected)
+ }
+}
+new Function('assert','location',source+`
+assert(page.innerHTML.includes('privateVoice'))
+assert.equal(s,14)
+for(l=0;l<3;l++){
+ historyList=[{role:'user',text:'hello'}]
+ assert(!guided().text.endsWith('?'))
+ assert(!crisisText().endsWith('?'))
+}
+`)(assert,{hash:'#voice-setup'})
+console.log('Statement endings and opt-in voice setup passed')

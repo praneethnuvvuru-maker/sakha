@@ -649,7 +649,7 @@ if(s===1)s=2
 const live=false
 let nick='',historyList=[],memory=false,busy=false,rec,run=0,mode='',verseHTML='',draft='',issue=''
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const crisisText=()=>pick('I’m concerned about your safety. Please stay with someone you trust and move away from anything that could hurt you. If you might act now or are in immediate danger, call local emergency services or go to the nearest emergency department. Are you safe right now?', 'मुझे आपकी सुरक्षा की चिंता है। किसी भरोसेमंद व्यक्ति के साथ रहें और नुकसान पहुँचाने वाली चीज़ों से दूर हो जाएँ। अगर अभी खतरा है तो स्थानीय आपात सेवा को फ़ोन करें या नज़दीकी अस्पताल की इमरजेंसी में जाएँ। क्या आप अभी सुरक्षित हैं?', 'Mujhe aapki safety ki chinta hai. Kisi bharosemand insaan ke paas rahiye aur khatarnak cheezon se door ho jaiye. Agar abhi khatra hai toh local emergency services ko call kijiye ya paas ke hospital ki emergency mein jaiye. Kya aap abhi safe hain?')
+const crisisText=()=>pick('I’m concerned about your safety. Please stay with someone you trust and move away from anything that could hurt you. If you might act now or are in immediate danger, call local emergency services or go to the nearest emergency department. Please put your safety first.', 'मुझे आपकी सुरक्षा की चिंता है। किसी भरोसेमंद व्यक्ति के साथ रहें और नुकसान पहुँचाने वाली चीज़ों से दूर हो जाएँ। अगर अभी खतरा है तो स्थानीय आपात सेवा को फ़ोन करें या नज़दीकी अस्पताल की इमरजेंसी में जाएँ। अभी अपनी सुरक्षा को सबसे पहले रखें।', 'Mujhe aapki safety ki chinta hai. Kisi bharosemand insaan ke paas rahiye aur khatarnak cheezon se door ho jaiye. Agar abhi khatra hai toh local emergency services ko call kijiye ya paas ke hospital ki emergency mein jaiye. Abhi apni safety ko sabse pehle rakhiye.')
 const risk=t=>/suicid|kill myself|end my life|hurt myself|self[ -]?harm|want to die|better off without me|don.t want to live|marna (chaht|hai)|jeena nahi|jaan den|khud ko (maar|khatam)|आत्महत्या|मरना चाह|जीना नहीं|खुद को मार|जान दे|खुदकुशी/i.test(t)
 function remember(){try{if(memory)localStorage[scoped('sakhaChat')]=JSON.stringify({l,m,historyList:historyList.slice(-30)});else localStorage.removeItem(scoped('sakhaChat'))}catch{issue='Could not save on this device.'}}
 function clearChat(){if(historyList.length&&typeof confirm==='function'&&!confirm('Clear the current conversation? Your diary is kept separately.'))return;focusTopic=-1;recentVoice.clear();run++;busy=false;draft='';historyList=[];issue='';remember();go(homeReady?11:5)}
@@ -668,11 +668,13 @@ function cloudText(text){
 function modelPicker(){
  return '<label>ElevenLabs model <select onchange="changeModel(this.value)">'+[['eleven_v4','Eleven v4'],['eleven_multilingual_v2','Multilingual v2'],['eleven_v3','Eleven v3'],['eleven_flash_v2_5','Flash v2.5']].map(([id,label])=>'<option value="'+id+'" '+(id===voiceModel?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
 }
+const voiceSetup=typeof location!=='undefined'&&location.hash==='#voice-setup'
 function voicePanel(){
  if(neural)return provider==='ElevenLabs'?modelPicker():''
- return '<details class=setup><summary>ElevenLabs voice'+(sessionVoice?' · Enabled for this tab':'')+'</summary><p class=note>Private test only. Automatic playback and Listen send replies to ElevenLabs and use your credits. Refresh to disconnect.</p>'+(sessionVoice?modelPicker()+btn('Disconnect','disconnectVoice()',''):('<input id=privateVoice type=password autocomplete=off aria-label="Restricted ElevenLabs API key" placeholder="Restricted ElevenLabs API key">'+btn('Enable for this tab','enableVoice()')))+'</details>'
+ return '<details class=setup open><summary>ElevenLabs voice'+(sessionVoice?' · Enabled for this tab':'')+'</summary><p class=note>Private test only. Automatic playback and Listen send replies to ElevenLabs and use your credits. Refresh to disconnect.</p>'+(sessionVoice?modelPicker()+btn('Test voice','playEntry(this)','prefAction')+btn('Disconnect','disconnectVoice()',''):('<input id=privateVoice type=password autocomplete=off aria-label="Restricted ElevenLabs API key" placeholder="Restricted ElevenLabs API key">'+btn('Enable for this tab','enableVoice()')))+'</details>'
 }
 function enableVoice(){
+ stopVoice()
  const field=document.getElementById('privateVoice')
  if(!field.value.trim())return field.focus()
  sessionVoice=field.value.trim()
@@ -991,13 +993,13 @@ function showLatest(){
 }
 const topics=['Anxiety','Anger','A decision','Family','Exam fear','Sadness','Money worries']
 const support=[
-['What’s the one thing you keep coming back to? Say it in a sentence, even if it feels messy.','कौन सी बात बार-बार मन में आ रही है? जैसे मन में आए, वैसे ही बता दो।','Kaunsi baat baar baar mann mein aa rahi hai? Jaise mann mein aaye, waise hi bata do.'],
-['Give yourself a minute before replying. What did they say that hurt?','जवाब देने से पहले एक मिनट रुक जाओ। उनकी कौन सी बात चुभी?','Jawaab dene se pehle ek minute ruk jao. Unki kaunsi baat chubhi?'],
-['Which two options are you stuck between? Start with what you’d miss if you let one go.','किन दो बातों में उलझे हो? एक को छोड़ोगे तो किस चीज़ की कमी लगेगी?','Kin do baaton mein uljhe ho? Ek ko chhodoge toh kis cheez ki kami lagegi?'],
-['At home it can be hard to get a word in. What did you want to say but couldn’t?','घर पर कभी-कभी अपनी बात कहना मुश्किल हो जाता है। क्या कहना था जो कह नहीं पाए?','Ghar pe kabhi kabhi apni baat kehna mushkil ho jaata hai. Kya kehna tha jo keh nahi paaye?'],
-['Let’s take one question you know. Can you write the first step without looking at your notes?','चलो, एक ऐसा सवाल उठाओ जो आता है। बिना देखे उसका पहला कदम लिख पाओगे?','Chalo, ek aisa sawaal uthao jo aata hai. Bina dekhe uska pehla step likh paaoge?'],
-['You can take your time. Was there a particular moment today when it got harder?','आराम से बताओ। आज कुछ ऐसा हुआ जिसके बाद मन और भारी हो गया?','Aaraam se batao. Aaj kuch aisa hua jiske baad mann aur bhaari ho gaya?'],
-['You can leave out the amounts. Is there a particular expense coming up that’s on your mind?','रकम बताना ज़रूरी नहीं है। कोई खर्च आने वाला है जिसकी चिंता हो रही है?','Amount batana zaroori nahi hai. Koi kharcha aane wala hai jiski tension ho rahi hai?']
+['Take your time. You can say it just as it comes.','आराम से बोलो। जैसे मन में आए वैसे ही कह दो।','Aaram se bolo. Jaise mann mein aaye waise hi keh do.'],
+['Give yourself a minute before replying.','जवाब देने से पहले एक मिनट रुक जाओ।','Jawaab dene se pehle ek minute ruk jao.'],
+['Give yourself room to consider both choices calmly.','शांत मन से दोनों रास्तों पर सोचने के लिए थोड़ा समय लो।','Shaant mann se dono raaston par sochne ke liye thoda waqt lo.'],
+['Even at home, it can take courage to speak gently and honestly.','अपनों से भी सच और प्यार से बात करने के लिए हिम्मत चाहिए।','Apnon se bhi sach aur pyaar se baat karne ke liye himmat chahiye.'],
+['Bring your attention back to one question at a time.','अभी अपना ध्यान सिर्फ एक सवाल पर लाओ।','Abhi apna dhyaan sirf ek sawaal par lao.'],
+['Take your time. I’m listening.','आराम से बोलो। मैं सुन रहा हूँ।','Aaram se bolo. Main sun raha hoon.'],
+['You can leave out the amounts. I’m listening.','रकम बताना ज़रूरी नहीं है। मैं सुन रहा हूँ।','Amount batana zaroori nahi hai. Main sun raha hoon.']
 ]
 let focusTopic=-1,diary=null,homeReady=false
 const dayKey=()=>new Date().toDateString()
@@ -1540,6 +1542,7 @@ function stuck(){
 }
 let confirmLogout=false,clearDeviceData=false
 function logoutSession(wipe=clearDeviceData){
+ sessionVoice=''
  stopVoice()
  if(rec){rec.abort();rec=null}
  clearTimeout(reminderTimer)
@@ -1580,9 +1583,9 @@ function account(){
   ?'<div class=logoutCheck role=region aria-label="'+pick('Log out','लॉग आउट','Log out')+'"><strong>'+pick('Log out of this session?','इस सत्र से लॉग आउट करें?','Is session se log out karein?')+'</strong><p>'+pick('Returns to the welcome screen. Your saved diary and streak stay on this browser unless cleared.','आप शुरुआती स्क्रीन पर लौट आएँगे। जब तक साफ़ न करें, आपकी डायरी और लड़ी इस ब्राउज़र में सुरक्षित रहेंगी।','Aap welcome screen par laut aayenge. Jab tak clear na karein, aapki diary aur streak is browser mein rahengi.')+'</p><label class=logoutClear><input type=checkbox '+(clearDeviceData?'checked':'')+' onchange="clearDeviceData=this.checked"> '+pick('Also clear saved data on this browser','इस ब्राउज़र का सहेजा डेटा भी मिटाएँ','Browser ka saved data bhi mitayein')+'</label><div class=logoutActions><button class=logoutCancel onclick="confirmLogout=false;clearDeviceData=false;render()">'+pick('Cancel','रहने दें','Cancel')+'</button><button class=logoutConfirm onclick="logoutSession()">'+pick('Log out','लॉग आउट','Log out')+'</button></div></div>'
   :btn(pick('Log out','लॉग आउट','Log out')+(nick?'<span>'+esc(nick)+'</span>':''),'confirmLogout=true;render()','prefAction logoutAction')
  const group=(name,body)=>'<details class=prefGroup name=prefs><summary>'+name+'</summary><div class=prefBody>'+body+'</div></details>'
- return '<h1>'+pick('Account','खाता','Account')+'</h1>'+streakBar()+'<div class=accountList>'+identityRow+language+voiceSwitch()+
+ return '<h1>'+pick('Account','खाता','Account')+'</h1>'+(voiceSetup?voicePanel():'')+streakBar()+'<div class=accountList>'+identityRow+language+voiceSwitch()+
  group(pick('Daily reminders','रोज़ याद दिलाएँ','Daily reminders'),reminderBox())+
- group(pick('Voice and animations','आवाज़ और एनिमेशन','Awaaz aur animations'),speedRow+anim+btn(pick('Replay welcome','स्वागत सुनें','Welcome sunein'),'finishWelcome(true)','prefAction')+btn(pick('Replay opening','फिर से देखें','Opening dekhein'),'playOpening(true)','prefAction'))+
+ group(pick('Voice and animations','आवाज़ और एनिमेशन','Awaaz aur animations'),speedRow+anim+(provider==='ElevenLabs'&&!voiceSetup?modelPicker():'')+btn(pick('Replay welcome','स्वागत सुनें','Welcome sunein'),'finishWelcome(true)','prefAction')+btn(pick('Replay opening','फिर से देखें','Opening dekhein'),'playOpening(true)','prefAction'))+
  group(pick('Privacy and sign out','गोपनीयता और लॉग आउट','Privacy aur logout'),chatMemory+clearRow+logoutRow)+'</div>'
 }
 
@@ -1593,6 +1596,12 @@ const paths=[
 [/angry|anger|fight|gussa|ladai|लड़ाई|गुस्सा|झगड़ा/i,["What was said that hurt you the most?", "कौन सी बात सबसे ज़्यादा चुभी?", "Kaunsi baat sabse zyada chubhi?"], ["If you’re still angry, let the reply wait. What do you want them to understand when you do talk?", "अभी भी गुस्सा है तो जवाब थोड़ी देर बाद देना। जब बात हो, तो तुम चाहते हो कि वो क्या समझें?", "Abhi bhi gussa hai toh jawaab thodi der baad dena. Jab baat ho, tum chahte ho ki woh kya samjhein?"]]
 ]
 function guided(){
+ const answer=previewGuidance()
+ if(!/[?？؟][\s"’”'»\])!.।…]*$/u.test(answer.text))return answer
+ const statement=answer.text.match(/^([^?？؟]*[.!।])\s+/u)
+ return {...answer,text:statement?statement[1]:pick('I’m listening. Take your time.','मैं सुन रहा हूँ। आराम से बोलो।','Main sun raha hoon. Aaram se bolo.')}
+}
+function previewGuidance(){
 let items=historyList.filter(x=>x.role==='user'),last=items.at(-1).text
 const reply=(verse,...words)=>({verse,text:pick(...words)})
 const recent=items.slice(-3).map(i=>i.text).join(' ')
@@ -1607,7 +1616,7 @@ if(/got placed|got the job| नौकरी मिल गई|job mil gayi|passed
 if(/reject|रिजेक्ट|चयन नहीं/i.test(last)&&prior!=='2.48')return reply('2.48','It hurts to hear no. Give yourself today. Tomorrow, when it stings a little less, you can look at what went well too.','मना सुनकर बुरा तो लगता है। आज थोड़ा वक़्त दो खुद को। कल देखना कि क्या अच्छा हुआ था और कहाँ कुछ बदल सकते हो।','Mana sunke bura toh lagta hai. Aaj thoda waqt do khud ko. Kal dekhna, kya achha hua tha aur kahaan kuch badal sakte ho.')
 if(/angry|gussa|गुस्सा/i.test(last)&&prior!=='2.63')return reply('2.63','When you’re angry, the sharpest reply can feel like the right one. Write it down if you need to. Give it a few minutes before you hit send.','गुस्से में सबसे तीखी बात भी सही लगती है। लिख लो जो कहना है। भेजने से पहले थोड़ी देर रुक जाना।','Gusse mein sabse teekhi baat bhi sahi lagti hai. Likh lo jo kehna hai. Bhejne se pehle thodi der ruk jaana.')
 if(path===paths[2]&&/blank|bhool|bhul|याद नहीं|भूल/i.test(last))return {text:pick('If you go blank, skip that question for a minute. Which one looks easiest? Start there, even if all you remember is the first line.','अगर सब भूल जाओ तो उस सवाल को थोड़ी देर छोड़ दो। जो आसान लगे उसकी पहली लाइन लिखकर देखो।','Agar blank ho jao toh woh question thodi der chhod do. Jo easy lage uski pehli line likh ke dekho.'),verse:'6.26'}
-if(path===paths[1]&&/no calls?|calls? nahi|फ़?ोन नहीं|कॉल नहीं|shortlist nahi|no shortlist/i.test(last))return {text:pick('If nobody’s calling back, let’s start with one job listing. Can someone see the skill they ask for in the first few lines of your CV?','अगर फ़ोन नहीं आ रहे तो एक नौकरी का इश्तहार खोलो। जो काम वहाँ माँगा है, वो तुम्हारे बायोडाटा में ऊपर ही दिखता है क्या?','Agar calls nahi aa rahe toh ek job post kholo. Jo skill maangi hai, woh tumhare resume mein upar hi dikh rahi hai kya?'),verse:'2.47'}
+if(path===paths[1]&&/no calls?|calls? nahi|फ़?ोन नहीं|कॉल नहीं|shortlist nahi|no shortlist/i.test(last))return {text:pick('If nobody’s calling back, let’s start with one job listing. Can someone see the skill they ask for in the first few lines of your CV?','अगर फ़ोन नहीं आ रहे तो एक नौकरी का इश्तहार खोलो। जो काम वहाँ माँगा है, वो तुम्हारे बायोडाटा में ऊपर ही दिखता है क्या?','Agar calls nahi aa rahe toh ek job post kholo. Jo skill maangi hai, use apne resume mein upar rakho.'),verse:'2.47'}
 
 if(/distract|focus|ध्यान|mann nahi/i.test(last)&&prior!=='6.26')return reply('6.26','Your mind wandered. You noticed. That’s the moment to come back, even if it’s just to one line on the page.','ध्यान भटका और तुम्हें पता चल गया। बस वहीं से फिर शुरू करो। अभी एक लाइन ही सही।','Dhyaan bhatka aur tumhe pata chal gaya. Bas wahin se phir shuru karo. Abhi ek line hi sahi.')
 if(/result|रिजल्ट|नतीज/i.test(recent)&&/wait|intezaar|intazar|इंतज़ार/i.test(last))return reply(false,'Then let’s leave the checking for a set time. What would you like to do with the next hour?','तो एक वक़्त तय कर लो जब नतीजा देखोगे। तब तक क्या करने का मन है?','Toh ek time tay kar lo jab result dekhoge. Tab tak kya karne ka mann hai?')
@@ -1985,12 +1994,13 @@ const refreshDay=()=>{checkReminderDue();if(!document.hidden&&[9,11,12,15,16].in
 document.addEventListener('visibilitychange',refreshDay)
 setInterval(refreshDay,15000)
 }
+if(voiceSetup){s=14;homeReady=true;entryPending=false}
 render()
 if(typeof document!=='undefined'){checkReminderDue();scheduleReminder()}
 if(typeof document!=='undefined'&&document.body&&document.getElementById('introSound')){
  if(birdLink)document.body.classList.add('birdPreview')
  if(openingLink)history.replaceState(null,'',location.pathname+location.search)
- if(!historyList.at(-1)?.crisis&&!document.hidden){
+ if(!voiceSetup&&!historyList.at(-1)?.crisis&&!document.hidden){
   if(motion||openingLink)playOpening(openingLink)
   else greetOnOpen()
  }else entryPending=false
