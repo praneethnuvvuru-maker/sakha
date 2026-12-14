@@ -530,9 +530,24 @@ const openingLink=birdLink||typeof location!=='undefined'&&location.hash==='#ope
 let introAudio,exitIntro,removeIntro,audioRun=0,soundAllowed=true
 try{soundAllowed=localStorage.sakhaOpeningSound!=='off'}catch{}
 let entryPending=true
+const openingGreetings=[
+ ['Come, sit with me for a moment. The rest can wait.','आओ सखा, दो पल मेरे पास बैठो। बाकी बातें थोड़ी देर रुक सकती हैं।','आओ सखा, थोड़ी देर साथ बैठते हैं। बाकी सब बाद में।'],
+ ['I’m glad you’re here. You can take your time finding the words.','सखा, तुम्हें देखकर अच्छा लगा। जो मन में है, धीरे धीरे कह देना।','अच्छा लगा तुम आए, सखा। आराम से बोलना, मैं यहीं हूँ।'],
+ ['Even a little silence is welcome here. I’m right beside you.','सखा, आज कुछ देर चुप रहने का मन हो तो भी ठीक है। मैं यहीं हूँ।','सखा, अभी कुछ कहना ज़रूरी नहीं। बस थोड़ी देर साथ रह लेते हैं।'],
+ ['Let yesterday rest for a moment. We can begin again, right here.','सखा, बीते कल को थोड़ी देर विश्राम दो। यहीं से फिर शुरू करते हैं।','सखा, कल की बात कल में रहने दो। चलो, आज फिर से शुरू करते हैं।']
+]
+let openingIndex
 function entryWords(){
- if(s===0)return pick('Namaste. I’m Sakha. Choose the language you’re comfortable with.','नमस्ते। मैं सखा हूँ। जिस भाषा में बात करना चाहें, उसे चुन लीजिए।','नमस्ते। मैं सखा हूँ। अपनी लैंग्वेज चुन लीजिए।')
- return pick('Namaste, my friend. Take your time. I’m listening.','आओ सखा। आज मन में क्या चल रहा है? आराम से बताओ, मैं सुन रहा हूँ।','आओ सखा। कैसा रहा आज का दिन? आराम से बताओ, मैं सुन रहा हूँ।')
+ if(s===0)return pick('Welcome. We can talk in the language that feels like home.','आओ सखा। जिस भाषा में मन की बात सहज लगे, उसे चुन लो।','आओ सखा। जिस भाषा में बात करना आसान लगे, उसे चुन लो।')
+ if(openingIndex===undefined){
+  openingIndex=0
+  try{
+   const saved=Number(localStorage.sakhaOpeningIndex)
+   if(Number.isInteger(saved)&&saved>=0)openingIndex=saved%openingGreetings.length
+   localStorage.sakhaOpeningIndex=String((openingIndex+1)%openingGreetings.length)
+  }catch{}
+ }
+ return openingGreetings[openingIndex][l]
 }
 function playEntry(b){
  if(rec||document.hidden||historyList.at(-1)?.crisis)return
@@ -792,6 +807,12 @@ function chooseVoice(list,lang){
  const score=v=>(v.lang.toLowerCase().replace('_','-')===lang.toLowerCase()?40:0)+(/natural|premium|enhanced|neural/i.test(v.name)?22:0)+(/prabhat|madhur|ravi|rishi|hemant|daniel|ryan|guy|male\b/i.test(v.name.replace(/female/ig,''))?17:0)+(/google/i.test(v.name)?5:0)
  return list.filter(v=>v.lang.slice(0,2).toLowerCase()===lang.slice(0,2)).sort((a,b)=>score(b)-score(a))[0]
 }
+function welcomeVoiceFor(list,lang){
+ const usual=chooseVoice(list,lang)
+ if(!usual)return
+ const alternatives=list.filter(v=>v.name!==usual.name&&v.lang.toLowerCase().replace('_','-')===lang.toLowerCase())
+ return chooseVoice(alternatives,lang)||usual
+}
 function phrases(t){
  const parts=cloudText(t).replace(/[*#_`]/g,'').replace(/…+|\.{3,}/g,', ').replace(/\s+[—–]\s+/g,', ').replace(/\s+,/g,',').split(/\n+/)
  let result=[]
@@ -806,6 +827,7 @@ function phrases(t){
  return result
 }
 async function say(text,b,onEnd){
+ const welcome=b.id==='entryVoice'||b.id==='welcomeVoice'
  const same=playing?.button===b
  stopVoice()
  if(same)return
@@ -851,13 +873,13 @@ async function say(text,b,onEnd){
  if(playing!==job)return
  let audio=job.audio=replyPlayer||new Audio()
  audio.src=typeof clip==='string'?clip:(job.url=URL.createObjectURL(clip))
- audio.playbackRate=rate;audio.onended=finish;audio.onerror=fail
+ audio.playbackRate=welcome?rate*0.95:rate;audio.onended=finish;audio.onerror=fail
  await audio.play();return
  }catch{if(playing!==job)return;replyPlayer=null;if(b.id==='entryVoice'){fail();return}finish();b.innerText=b.id==='welcomeVoice'?'Play welcome':'Audio failed · Retry';return}
  }
  if(!engine){fail();return}
  const chunks=phrases(text)
- let voice=chooseVoice(engine.getVoices(),lang)
+ let voice=(welcome?welcomeVoiceFor:chooseVoice)(engine.getVoices(),lang)
  let index=0
  function speak(){
  if(playing!==job)return
@@ -866,7 +888,7 @@ async function say(text,b,onEnd){
  const u=job.utterance=new SpeechSynthesisUtterance(part.text)
  if(voice)u.voice=voice
  u.lang=voice?.lang||lang
- u.rate=rate;u.pitch=1
+ u.rate=welcome?rate*0.9:rate;u.pitch=welcome?0.9:1
  u.onend=()=>{if(playing!==job)return;job.utterance=null;if(index>=chunks.length)finish();else job.timer=setTimeout(speak,part.pause)}
  u.onerror=fail
  engine.speak(u)
@@ -1810,13 +1832,12 @@ function acceptName(){
  return true
 }
 function welcomeWords(){
- return pick('Welcome, my friend. Even Arjuna had days when he didn’t know what to do. When you feel that way, come and sit with me. We’ll take it one step at a time.',
- 'आओ सखा। कभी अर्जुन के मन में भी बहुत से सवाल थे। तुम्हारे मन में भी कोई बात हो, तो बेझिझक कहना। हम साथ बैठकर एक एक बात समझेंगे।',
- 'Aao Sakha. Arjun ke mann mein bhi bahut se sawaal the. Jab bhi kuch samajh na aaye, aaraam se bata dena. Hum milkar samjhenge.')
+ return pick('Come, my friend. You don’t need to have it all figured out. Begin wherever you are.',
+ 'आओ सखा। मन की सारी गाँठें एक साथ खोलना ज़रूरी नहीं। एक एक करके सुलझाएँगे।',
+ 'Aao sakha. Sab kuch ek saath kehna zaroori nahi. Dheere dheere baat karenge.')
 }
 function speakWelcome(b){
- const words=l===2?'आओ सखा। अर्जुन के मन में भी बहुत से सवाल थे। जब भी कुछ समझ ना आए, आराम से बता देना। हम मिलकर समझेंगे।':welcomeWords()
- return say(words,b)
+ return say(l===2?'आओ सखा। सब कुछ एक साथ कहना ज़रूरी नहीं। धीरे धीरे बात करेंगे।':welcomeWords(),b)
 }
 function finishWelcome(replay=false){
  if(!replay&&!validName(nick)){go(3);return}

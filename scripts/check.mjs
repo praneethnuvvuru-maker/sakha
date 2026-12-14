@@ -336,7 +336,7 @@ spoken.length=0
 await new Function('assert','document','spoken','controls',source+`
 return(async()=>{
  autoVoice=soundAllowed=true;historyList=[];s=11;l=1
- greetOnOpen();assert.equal(spoken.length,1);assert(spoken[0].text.includes('सखा'))
+ greetOnOpen();assert.equal(spoken.length,1);assert(spoken[0].text.includes('सखा'));assert.equal(spoken[0].pitch,0.9);assert.equal(spoken[0].rate,0.9)
  spoken[0].onend();assert(controls.entryVoice.hidden)
  go(14);go(11);greetOnOpen();assert.equal(spoken.length,1)
  for(const condition of ['muted','crisis','sound']){
@@ -622,3 +622,22 @@ for(l=0;l<3;l++){
 }
 `)(assert,{hash:'#voice-setup'})
 console.log('Statement endings and opt-in voice setup passed')
+new Function('assert','localStorage',source+`
+const voices=[{lang:'hi-IN',name:'Madhur Natural'},{lang:'hi-IN',name:'Hemant'},{lang:'en-IN',name:'Rishi'}]
+assert.equal(welcomeVoiceFor(voices,'hi-IN').name,'Hemant')
+assert.equal(chooseVoice(voices,'hi-IN').name,'Madhur Natural')
+assert.equal(welcomeVoiceFor(voices,'en-IN').name,'Rishi')
+s=11
+for(l=0;l<3;l++){
+ const heard=new Set()
+ for(let i=0;i<4;i++){
+  openingIndex=undefined
+  const greeting=entryWords()
+  assert.equal(entryWords(),greeting)
+  assert(!greeting.endsWith('?'))
+  heard.add(greeting)
+ }
+ assert.equal(heard.size,4)
+}
+`)(assert,{removeItem(k){delete this[k]}})
+console.log('Opening voice selection, fallback and greeting rotation passed')
