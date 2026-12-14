@@ -60,7 +60,7 @@ const home=await (await worker.fetch(new Request('https://example.org/'),voiceEn
 assert(home.includes('const provider="ElevenLabs"'));assert(!home.includes('dummy-private'))
 let called=false
 global.fetch=async (url,opts)=>{
-called=url.includes('/v1/text-to-dialogue?')&&JSON.parse(opts.body).inputs[0].voice_id==='sample'&&opts.headers['xi-api-key']==='dummy-private'&&JSON.parse(opts.body).model_id==='eleven_v4'
+called=opts.redirect==='manual'&&url.includes('/v1/text-to-dialogue?')&&JSON.parse(opts.body).inputs[0].voice_id==='sample'&&opts.headers['xi-api-key']==='dummy-private'&&JSON.parse(opts.body).model_id==='eleven_v4'
 return new Response('mock mp3')}
 let mp3=await worker.fetch(voiceReq(),voiceEnv)
 assert(called);assert.equal(mp3.headers.get('Content-Type'),'audio/mpeg');assert.equal(await mp3.text(),'mock mp3')
@@ -70,6 +70,7 @@ assert((await (await worker.fetch(voiceReq(),{})).json()).offline)
 console.log('Mock ElevenLabs checks passed')
 let sent
 global.fetch=async (url,options)=>{sent={url,options};return new Response('mock')}
+new Function("assert",source+";go(14);assert(page.innerHTML.includes('Connect ElevenLabs'));openVoiceSetup();assert(page.innerHTML.includes('privateVoice'));disconnectVoice();assert(!page.innerHTML.includes('privateVoice'))")(assert)
 await new Function('assert',source+`
 return (async()=>{sessionVoice='test-only';render();assert(!page.innerHTML.includes('test-only'));await privateSpeech('hello');disconnectVoice();assert(!sessionVoice)})()`)(assert)
 assert(sent.url.startsWith('https://api.elevenlabs.io/v1/text-to-dialogue?'))
@@ -613,6 +614,7 @@ for(const [lang,line,expected] of [[0,'Take your time. What happened?','Take you
  }
 }
 new Function('assert','location',source+`
+assert.equal(showVoiceSetup,true)
 assert(page.innerHTML.includes('privateVoice'))
 assert.equal(s,14)
 for(l=0;l<3;l++){

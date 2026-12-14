@@ -666,9 +666,16 @@ function modelPicker(){
  return '<label>ElevenLabs model <select onchange="changeModel(this.value)">'+[['eleven_v4','Eleven v4'],['eleven_multilingual_v2','Multilingual v2'],['eleven_v3','Eleven v3'],['eleven_flash_v2_5','Flash v2.5']].map(([id,label])=>'<option value="'+id+'" '+(id===voiceModel?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
 }
 const voiceSetup=typeof location!=='undefined'&&location.hash==='#voice-setup'
+let showVoiceSetup=voiceSetup
+function openVoiceSetup(){
+ showVoiceSetup=true
+ voiceModel='eleven_v3'
+ render()
+ globalThis.document?.getElementById('privateVoice')?.focus()
+}
 function voicePanel(){
- if(neural)return provider==='ElevenLabs'?modelPicker():''
- return '<details class=setup open><summary>ElevenLabs voice'+(sessionVoice?' · Enabled for this tab':'')+'</summary><p class=note>Private test only. Automatic playback and Listen send replies to ElevenLabs and use your credits. Refresh to disconnect.</p>'+(sessionVoice?modelPicker()+btn('Test voice','playEntry(this)','prefAction')+btn('Disconnect','disconnectVoice()',''):('<input id=privateVoice type=password autocomplete=off aria-label="Restricted ElevenLabs API key" placeholder="Restricted ElevenLabs API key">'+btn('Enable for this tab','enableVoice()')))+'</details>'
+ if(provider==='ElevenLabs')return modelPicker()
+ return '<details class=setup open><summary>ElevenLabs voice'+(sessionVoice?' · Enabled for this tab':'')+'</summary><p class=note>Your key stays in this tab until you refresh. Playing replies sends text to ElevenLabs and uses your credits.</p>'+(sessionVoice?modelPicker()+btn('Test voice','playEntry(this)','prefAction')+btn('Disconnect','disconnectVoice()',''):('<input id=privateVoice type=password autocomplete=off aria-label="Restricted ElevenLabs API key" placeholder="Restricted ElevenLabs API key">'+btn('Enable for this tab','enableVoice()')+btn('Cancel','disconnectVoice()','prefAction')))+'</details>'
 }
 function enableVoice(){
  stopVoice()
@@ -679,7 +686,7 @@ function enableVoice(){
  recentVoice.clear()
  render()
 }
-function disconnectVoice(){sessionVoice='';recentVoice.clear();stopVoice();render()}
+function disconnectVoice(){showVoiceSetup=false;sessionVoice='';recentVoice.clear();stopVoice();render()}
 if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>{sessionVoice='';recentVoice.clear();stopVoice();const field=document.getElementById('privateVoice');if(field)field.value=''})
 async function privateSpeech(text,signal){
  const id='6LqubJeKd5JiqBVJmbLT'
@@ -1587,9 +1594,9 @@ function account(){
   ?'<div class=logoutCheck role=region aria-label="'+pick('Log out','लॉग आउट','Log out')+'"><strong>'+pick('Log out of this session?','इस सत्र से लॉग आउट करें?','Is session se log out karein?')+'</strong><p>'+pick('Returns to the welcome screen. Your saved diary and streak stay on this browser unless cleared.','आप शुरुआती स्क्रीन पर लौट आएँगे। जब तक साफ़ न करें, आपकी डायरी और लड़ी इस ब्राउज़र में सुरक्षित रहेंगी।','Aap welcome screen par laut aayenge. Jab tak clear na karein, aapki diary aur streak is browser mein rahengi.')+'</p><label class=logoutClear><input type=checkbox '+(clearDeviceData?'checked':'')+' onchange="clearDeviceData=this.checked"> '+pick('Also clear saved data on this browser','इस ब्राउज़र का सहेजा डेटा भी मिटाएँ','Browser ka saved data bhi mitayein')+'</label><div class=logoutActions><button class=logoutCancel onclick="confirmLogout=false;clearDeviceData=false;render()">'+pick('Cancel','रहने दें','Cancel')+'</button><button class=logoutConfirm onclick="logoutSession()">'+pick('Log out','लॉग आउट','Log out')+'</button></div></div>'
   :btn(pick('Log out','लॉग आउट','Log out')+(nick?'<span>'+esc(nick)+'</span>':''),'confirmLogout=true;render()','prefAction logoutAction')
  const group=(name,body)=>'<details class=prefGroup name=prefs><summary>'+name+'</summary><div class=prefBody>'+body+'</div></details>'
- return '<h1>'+pick('Account','खाता','Account')+'</h1>'+(voiceSetup?voicePanel():'')+streakBar()+'<div class=accountList>'+identityRow+language+voiceSwitch()+
+ return '<h1>'+pick('Account','खाता','Account')+'</h1>'+(showVoiceSetup?voicePanel():'')+streakBar()+'<div class=accountList>'+identityRow+language+voiceSwitch()+
  group(pick('Daily reminders','रोज़ याद दिलाएँ','Daily reminders'),reminderBox())+
- group(pick('Voice and animations','आवाज़ और एनिमेशन','Awaaz aur animations'),speedRow+anim+(provider==='ElevenLabs'&&!voiceSetup?modelPicker():'')+btn(pick('Replay welcome','स्वागत सुनें','Welcome sunein'),'finishWelcome(true)','prefAction')+btn(pick('Replay opening','फिर से देखें','Opening dekhein'),'playOpening(true)','prefAction'))+
+ group(pick('Voice and animations','आवाज़ और एनिमेशन','Awaaz aur animations'),speedRow+anim+(showVoiceSetup?'':provider==='ElevenLabs'?modelPicker():btn('Connect ElevenLabs','openVoiceSetup()','prefAction'))+btn(pick('Replay welcome','स्वागत सुनें','Welcome sunein'),'finishWelcome(true)','prefAction')+btn(pick('Replay opening','फिर से देखें','Opening dekhein'),'playOpening(true)','prefAction'))+
  group(pick('Privacy and sign out','गोपनीयता और लॉग आउट','Privacy aur logout'),chatMemory+clearRow+logoutRow)+'</div>'
 }
 

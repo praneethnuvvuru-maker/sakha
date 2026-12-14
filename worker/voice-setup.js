@@ -25,7 +25,7 @@ async function elevenSpeech(key,voice,input,model){
  const model_id=['eleven_multilingual_v2','eleven_v3','eleven_flash_v2_5'].includes(model)?model:'eleven_v4'
  const v4=model_id==='eleven_v4'
  return fetch('https://api.elevenlabs.io/v1/'+(v4?'text-to-dialogue':'text-to-speech/'+encodeURIComponent(voice))+'?output_format=mp3_44100_128',{
- method:'POST',redirect:'error',headers:{'xi-api-key':key,'Content-Type':'application/json',Accept:'audio/mpeg'},
+ method:'POST',redirect:'manual',headers:{'xi-api-key':key,'Content-Type':'application/json',Accept:'audio/mpeg'},
  body:JSON.stringify(v4?{model_id,inputs:[{text:input,voice_id:voice}]}:{text:input,model_id}),
  signal:AbortSignal.timeout(25000)})
 }
