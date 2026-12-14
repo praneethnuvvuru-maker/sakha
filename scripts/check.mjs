@@ -591,3 +591,16 @@ assert(teaching('18.66').includes('सर्वधर्मान्'))
 assert(!teaching('99.99'))
 `)(assert)
 console.log('All 701 references, contextual routing, scope and verse display passed')
+const {soundsLikeCommentary}=await import('../worker/sakha.mjs')
+for(const line of ['This teaching reminds us to act.','Pause. This verse explains why.','Krishna says','इस श्लोक में','गीता हमें सिखाती है','Iss shlok mein','Yeh seekh'])assert(soundsLikeCommentary(line))
+assert(!soundsLikeCommentary('Come back to this one page.'))
+for(const retry of [{mode:'reply',text:'Try reading just this line again.'},{mode:'reply',text:'This verse says...'},{mode:'crisis'}]){
+ const sequence=[{mode:'guide',id:'6.26'},{mode:'reply',text:'This teaching reminds us to focus.'},retry]
+ const response=await guide(async()=>({choices:[{message:{content:JSON.stringify(sequence.shift())}}]}),book,[{role:'user',content:'My attention wanders.'}],0)
+ assert.equal(sequence.length,0)
+ assert(!soundsLikeCommentary(response.text))
+ if(retry.mode==='crisis')assert(response.crisis)
+ else if(retry.text.startsWith('Try'))assert.equal(response.verse,'6.26')
+ else assert.equal(response.verse,false)
+}
+console.log('Direct speech, rewrite limit and crisis override passed')

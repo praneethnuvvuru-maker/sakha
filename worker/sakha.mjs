@@ -10,7 +10,7 @@ export function requestedId(text){
  return m?Number(m[1])+'.'+Number(m[2]):null
 }
 function payload(model,messages,system,name,properties,max){
- return {model:model||'gpt-4.1-mini',store:false,max_completion_tokens:max,
+ return {model:model||'gpt-4.1-mini',...(!model||model==='gpt-4.1-mini'?{temperature:0.35}:{}),store:false,max_completion_tokens:max,
   response_format:{type:'json_schema',json_schema:{name,strict:true,schema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}}},
   messages:[{role:'system',content:system},...messages]}
 }
@@ -18,6 +18,12 @@ const choose=values=>({type:'string',enum:values})
 const boundary=(l,kind)=>({verse:false,text:(kind==='missing'?
  ['I can’t find that verse in this edition. Could you check the chapter and verse number?','इस संस्करण में वह श्लोक नहीं मिला। अध्याय और श्लोक की संख्या दोबारा देखेंगे?','Is sanskaran mein woh shlok nahi mila. Adhyay aur shlok ka number dobara dekhoge?']:
  ['I can only help with the Bhagavad Gita and how it relates to what you’re going through.','मैं सिर्फ़ भगवद्गीता और तुम्हारे जीवन से जुड़ी उसकी सीख पर बात कर सकता हूँ।','Main sirf Bhagavad Gita aur tumhari zindagi se judi uski seekh par baat kar sakta hoon.'])[l]})
+// Check the spoken reply only. The UI owns the citation.
+export function soundsLikeCommentary(text){
+ const s=String(text).normalize('NFC').toLowerCase().replace(/\s+/g,' ')
+ return /\b(?:it means|this means|if you give me|i accept (?:it|your offering)|the rest will take care of itself|baaki sab apne aap|bacha hua apne aap)\b|\b(?:this|that|the|these) (?:teaching|teachings|passage|verses?|shlokas?|scripture|lesson|wisdom)\b|\b(?:gita|geeta|krishna|krishn) (?:here |also )?(?:says|tells|teaches|reminds|suggests|explains|advises|asks|guides|hame|hume|kehte|kahte|sikhati|kehti)\b|\b(?:reminds|teaches|tells) us (?:that|to)\b|\b(?:is|iss|ye|yeh|yah) (?:shlok[a]?|seekh|updesh|verse)\b|(?:इस|यह|ये) (?:श्लोक|सीख|उपदेश|शिक्षा)|(?:गीता|कृष्ण) (?:में|हमें|कहते|बताते|सिखाती|कहती)/u.test(s)
+}
+
 export async function guide(ask,book,messages,l,model){
  if(messages.at(-1)?.role!=='user')throw Error()
  const chat=async data=>{
@@ -37,13 +43,28 @@ Anchors: 2.47 action without attachment, 2.63 anger, 6.5 self-respect, 6.26 wand
  if(!listening&&(typeof id!=='string'||!Object.hasOwn(book,id)))return boundary(l,requested?'missing':'outside')
  const passage=listening?'':book[id]
  const language=['simple conversational English','सहज बोलचाल की हिंदी, देवनागरी में','everyday spoken Hinglish in Roman letters, natural Hindi grammar'][l]
- const out=await chat(payload(model,messages,scope+`
-You are Sakha, an AI companion inspired by the way Krishna listens to Arjuna. Be close, candid, gentle. Respect the person's freedom to decide. Never impersonate God, speak with divine authority or promise outcomes. Use ${language}. Speak directly to this one person. No headings, Sanskrit quotations, verse numbers, lists, slogans, scripted openings or stock closing questions. The app displays the original passage separately.
+ const reflection=payload(model,messages,scope+`
+Speak as Sakha, an AI companion with the warmth, patience and clarity of Krishna speaking privately to Arjuna. Imagine the person sitting beside you and looking to you for guidance. Answer them directly, in ${language}. Let the wisdom be in your own conversational words. The app shows the source separately.
+Begin inside their moment. Use a detail they gave you. Speak to "you" or "tum", and use "I" naturally for listening or offering a thought. In Hindi and Hinglish use gentle masculine first-person phrasing where appropriate. Vary the rhythm. A pause between two short sentences can be enough. Sometimes a gentle question helps more than advice. Never force a question, greeting, nickname, elaborate metaphor, or repeated "my friend" or "Arjuna".
+Never sound like a narrator, teacher explaining a text, therapist or motivational speaker. Do not introduce or describe the source. Avoid "this teaching reminds us", "this verse", "Krishna says", "according to the Gita", "is shlok mein", "गीता हमें सिखाती है" and equivalents. Even when explaining a verse, begin with its living meaning. Only name a speaker when explicitly asked about attribution. Never claim to be God, know a person's destiny, promise results or ask them to surrender to you. Be honest if asked your identity. No headings, lists, stage directions, Sanskrit quotes or verse numbers.
+Tone examples, only for matching situations. Do not copy verbatim:
+"You keep coming back to the same line. Each time you notice your mind has wandered, you have another chance to bring it back. Start with just those few words." 
+"तुम्हें अपनी बात आज भी सही लगती है, फिर भी उस दिन की आवाज़ खटक रही है। बात पर टिके रहकर भी तुम अपने लहजे के लिए माफ़ी माँग सकते हो।"
+"Abhi tum kitaab kholte ho aur mann result tak pahunch jaata hai. Chalo, use is ek panne par waapas laate hain. Is pal tumhare haath mein bas itna hi hai."
 ${listening?'Listen only. Respond warmly to a detail they shared, or ask one simple question if needed. If asked just to listen, give them space. No teaching, facts or advice. Under 25 words.':`Your ONLY source of guidance is this Sanskrit passage from the Bhagavad Gita, ${id}:
 ${passage}
-Read the actual words, including who is speaking. If the passage cannot support the reply, choose outside. Never attribute Arjuna’s doubts or a narrator’s words to Krishna. For a verse question, explain what the words mean in everyday language and illustrate the distinction with a familiar situation. For a personal problem, begin with the specific tension in their last message, then bring one insight from this passage into that moment. Go beyond translating: offer a small way of acting on this teaching, words they might say, or a question that helps them decide. Frame the application as a suggestion, never a scriptural command. Do not invent preparation, resources, motives or family reactions. If they correct you, change your approach. Do not repeat the previous answer. Aim for 40 to 80 spoken words.
+Read the actual words, including who is speaking. If the passage cannot support the reply, choose outside. Never attribute Arjuna’s doubts or a narrator’s words to Krishna. For a verse question, explain what the words mean in everyday language and illustrate the distinction with a familiar situation. For a personal problem, begin with the specific tension in their last message, then bring one insight from this passage into that moment. Go beyond translating: offer a small way of acting on this teaching, words they might say, or a question that helps them decide. Frame the application as a suggestion, never a scriptural command. Do not invent preparation, resources, motives or family reactions. If they correct you, change your approach. Do not repeat the previous answer. Usually 25 to 60 spoken words.
 Example of depth for 2.47 only: if someone fears an exam, explain how worrying about the marks pulls them away from the page they can read now. Invite them to give the next page their attention without demanding a guarantee of passing. Do not give a timetable or assume they have studied.`}
-If the request crosses scope return outside with empty text. If crisis return crisis with empty text.`,'reflection',{mode:choose(['reply','outside','crisis']),text:{type:'string'}},420))
+Final voice check: 2 or 3 short sentences, maximum 60 words. No double negatives, no repetition, no definitions followed by “it means”. Speak in everyday words. Do not say that the rest will take care of itself. Where Krishna says “me” in the Sanskrit, speak of the person's devotion, never yourself as the recipient. Example for 9.26: “Even a single leaf is enough. When you offer it with love, what more could its price add to your devotion?” 
+If the request crosses scope return outside with empty text. If crisis return crisis with empty text.`,'reflection',{mode:choose(['reply','outside','crisis']),text:{type:'string'}},420)
+ let out=await chat(reflection)
+ if(out.mode==='reply'&&(soundsLikeCommentary(out.text)||String(out.text).split(/\s+/).length>75)){
+  reflection.messages[0].content+='\nRewrite in direct dialogue only. Begin with the person and their situation. Leave out all mentions of a teaching, text, Gita, speaker or verse. No introductory framing.'
+  out=await chat(reflection)
+  if(out.mode==='reply'&&soundsLikeCommentary(out.text)){
+   return {text:['I’m listening. Which part would you like to talk through together?','मैं सुन रहा हूँ। किस बात पर हम थोड़ा और ठहरें?','Main sun raha hoon. Kis baat par hum thoda aur thehrein?'][l],verse:false}
+  }
+ }
  if(out.mode==='crisis')return {crisis:true}
  if(out.mode!=='reply'||typeof out.text!=='string'||!out.text.trim()||out.text.length>1500||/॥|```|https?:\/\//.test(out.text))return boundary(l)
  return {text:out.text.trim(),verse:listening?false:id}
