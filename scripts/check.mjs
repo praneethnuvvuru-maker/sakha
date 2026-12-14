@@ -552,3 +552,12 @@ return (async()=>{
  assert.match(calendarFile(),/DTSTART:[0-9]{8}T193500/);assert(calendarFile().includes('RRULE:FREQ=DAILY'))
 })()`)(assert,{removeItem(k){delete this[k]}},{hostname:'example.org',origin:'https://example.org'})
 console.log('Account isolation, 53-entry pagination, failed sync and calendar passed')
+new Function('assert',source+`
+for(l=0;l<3;l++){
+ const messages=['billing-not-enabled','operation-not-allowed','sms-region-not-allowed'].map(reason=>friendlyAuthError({code:'auth/'+reason}))
+ assert.equal(new Set(messages).size,3)
+ assert(!messages.some(m=>/Firebase Console|Google/.test(m)))
+ assert.equal(friendlyAuthError({message:'BILLING_NOT_ENABLED'}),messages[0])
+}
+`)(assert)
+console.log('Distinct billing, provider and region messages passed in all three languages')
