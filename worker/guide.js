@@ -6,14 +6,15 @@ const bytes=Uint8Array.from(atob(melody),c=>c.charCodeAt(0))
 return new Response(bytes,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'private,max-age=86400'}})
 }
 if(path==='/connect-voice')return connectVoice(req,env)
+let savedModel='eleven_v4'
 let eleven=Boolean(env.ELEVENLABS_API_KEY&&env.ELEVENLABS_VOICE_ID)
 if(!eleven&&(path==='/'||path==='/voice')&&storageReady(env)){
- try{eleven=Boolean(await env.VOICE_STORE.head(voiceObject))}catch{}
+ try{const info=await env.VOICE_STORE.head(voiceObject);eleven=Boolean(info);if(info?.customMetadata?.model==='eleven_v3')savedModel='eleven_v3'}catch{}
 }
 const provider=eleven?'ElevenLabs':env.SARVAM_API_KEY?'Sarvam':''
 const json=data=>Response.json(data,{headers:{'Cache-Control':'no-store'}})
 if(path==='/firebase-applet-config.json'&&req.method==='GET')return new Response(firebaseCfg,{headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}})
-if(req.method==='GET' && path==='/')return new Response(html.replace('const provider=""','const provider='+JSON.stringify(provider)).replace('const live=false','const live='+Boolean(env.OPENAI_API_KEY)),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+if(req.method==='GET' && path==='/')return new Response(html.replace("voiceModel='eleven_v4'","voiceModel='"+savedModel+"'").replace('const provider=""','const provider='+JSON.stringify(provider)).replace('const live=false','const live='+Boolean(env.OPENAI_API_KEY)),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 if(!['/reply','/voice'].includes(path)||req.method!=='POST'||req.headers.get('Origin')!==new URL(req.url).origin||!req.headers.get('Content-Type')?.startsWith('application/json'))return new Response(null,{status:403})
 if(path==='/voice'){
  if(!provider)return json({offline:true})
@@ -23,7 +24,7 @@ if(path==='/voice'){
  if(eleven){
  const input=text.replace(/(?:\+?\d[\s()-]*){10,}/g,'').trim()
  if(!input)return json({error:true})
- const result=await elevenSpeech(await readVoiceKey(env),env.ELEVENLABS_VOICE_ID,input,model)
+ const result=await elevenSpeech(await readVoiceKey(env),env.ELEVENLABS_VOICE_ID,input,model||savedModel)
  if(!result.ok)return json({error:true})
  return new Response(result.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'no-store'}})
  }

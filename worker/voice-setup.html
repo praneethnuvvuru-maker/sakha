@@ -1,10 +1,10 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sakha · Connect ElevenLabs</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#faf6ee;color:#192145;font:17px/1.5 system-ui}main{margin:8vh auto;width:min(90%,450px)}h1{font:normal 34px Georgia;margin:18px 0}strong{color:#954007}label{font-weight:600}input,button,audio{width:100%;padding:15px;border-radius:14px;font:inherit}input{border:1px solid #b1a694;margin:8px 0 16px}button{background:#192145;color:white;border:0;font-weight:600;cursor:pointer}button:disabled{opacity:.6}a{color:#944300}audio{padding:0}small{display:block;margin:12px 0;color:#535466}#status{font-weight:600}
+*{box-sizing:border-box}body{margin:0;background:#faf6ee;color:#192145;font:17px/1.5 system-ui}main{margin:8vh auto;width:min(90%,450px)}h1{font:normal 34px Georgia;margin:18px 0}strong{color:#954007}label{font-weight:600}input,select,button,audio{width:100%;padding:15px;border-radius:14px;font:inherit}input,select{border:1px solid #b1a694;margin:8px 0 16px}button{background:#192145;color:white;border:0;font-weight:600;cursor:pointer}button:disabled{opacity:.6}a{color:#944300}audio{padding:0}small{display:block;margin:12px 0;color:#535466}#status{font-weight:600}
 </style>
 <main><strong>सखा &nbsp; Sakha</strong><h1>Connect ElevenLabs</h1>
-<section hidden id="setup"><p>Enable your selected voice for everyone using Sakha. Use a restricted ElevenLabs key with speech and dialogue access and a credit limit.</p>
-<label for="credential">ElevenLabs API key</label><input type="password" id="credential" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256">
+<section hidden id="setup"><p>Enable your selected voice for everyone using Sakha. Use a restricted ElevenLabs key with Text to Speech access and a credit limit.</p>
+<label for="model">Voice model</label><select id="model"><option value="eleven_v3">Eleven v3 · Text to Speech</option><option value="eleven_v4">Eleven v4 · Text to Dialogue</option></select><label for="credential">ElevenLabs API key</label><input type="password" id="credential" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256">
 <button id="save">Test and connect</button>
 <small>We’ll generate “राधे राधे” once to check your voice. After a successful test, Sakha saves the key encrypted on the server and locks this setup. Voice playback uses your ElevenLabs credits.</small></section>
 <p id="status" role="status">Checking setup…</p><audio id="sample" hidden controls></audio><p><a href="/">Open Sakha</a></p></main>
@@ -16,7 +16,7 @@ async function submit(check){
  button.disabled=true
  if(!check)msg.textContent='Testing your voice…'
  try{
- const body=JSON.stringify(check?{check:true}:{key:field.value.trim()})
+ const body=JSON.stringify(check?{check:true}:{key:field.value.trim(),model:document.querySelector('#model').value})
  field.value=''
  const r=await fetch('/connect-voice',{method:'POST',headers:{'Content-Type':'application/json','X-Voice-Setup':ticket},body,redirect:'error',credentials:'omit'})
  if(r.status===204){panel.hidden=false;msg.textContent='';return}
@@ -26,7 +26,24 @@ async function submit(check){
   return
  }
  if(r.status===403){panel.hidden=true;msg.textContent='Open your original private setup link.';return}
- msg.textContent=([422,400].includes(r.status))?'Check the key, available credits and access to your voice and Eleven v4. Nothing was saved.':'Could not verify the connection. Reopen your private link to check.'
+ const code=r.headers.get('X-Setup-Result')
+ const help={
+ invalid_key:'Enter a valid ElevenLabs API key, without spaces.',
+ authentication:'ElevenLabs rejected authentication. Check your key and account status.',
+ permissions:'Check key permissions and access to this voice. For v3 allow Text to Speech. For v4 allow Text to Dialogue.',
+ restricted:'ElevenLabs restricted this request. Check your ElevenLabs account or contact their support.',
+ credits:'ElevenLabs reports insufficient credits. Check the account balance and key limit.',
+ plan:'Your ElevenLabs plan does not support this request.',
+ voice:'ElevenLabs could not find the selected voice in your account. Check your voice library.',
+ model:'ElevenLabs rejected the voice or model settings. Try the other model if your key allows it.',
+ limit:'ElevenLabs is rate limiting requests. Wait before trying again.',
+ audio:'ElevenLabs returned no playable audio.',
+ provider:'ElevenLabs returned a service error. Try later.',
+ connection:'The server could not reach ElevenLabs. Try later.',
+ storage:'Encrypted storage failed its check. Reopen your private link before retrying.',
+ timeout:'ElevenLabs took too long to reply. Try later.'
+ }
+ msg.textContent=help[code]||('Setup stopped (HTTP '+r.status+'). Reopen the private link to check.')
  }catch{msg.textContent='Connection interrupted. Reopen your private link to check.'}
  finally{button.disabled=false}
 }

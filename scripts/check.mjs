@@ -638,7 +638,7 @@ console.log('Opening voice selection, fallback and consistent Radhe Radhe greeti
  const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex')
  let encrypted=null
  const env={ELEVENLABS_VOICE_ID:'sample',VOICE_SETUP_HASH:hash,VOICE_WRAP_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'),VOICE_STORE:{
- head:async()=>encrypted,get:async()=>({arrayBuffer:async()=>encrypted.buffer}),
+ delete:async()=>{encrypted=null},head:async()=>encrypted,get:async()=>({arrayBuffer:async()=>encrypted.buffer}),
  put:async(_,bytes,opts)=>{assert.equal(opts.onlyIf.etagDoesNotMatch,'*');encrypted=bytes;return {}}
  }}
  const connect=(data,t=token)=>worker.fetch(new Request('https://example.org/connect-voice',{method:'POST',headers:{Origin:'https://example.org','Content-Type':'application/json','X-Voice-Setup':t},body:JSON.stringify(data)}),env)
@@ -646,6 +646,10 @@ console.log('Opening voice selection, fallback and consistent Radhe Radhe greeti
  assert.equal((await connect({check:true})).status,204)
  global.fetch=async()=>new Response(null,{status:401})
  assert.equal((await connect({key})).status,422)
+ global.fetch=async()=>Response.json({detail:{status:'missing_permissions'}},{status:401})
+ assert.equal((await connect({key})).headers.get('X-Setup-Result'),'permissions')
+ global.fetch=async()=>Response.json({detail:{status:'quota_exceeded'}},{status:401})
+ assert.equal((await connect({key})).headers.get('X-Setup-Result'),'credits')
  assert.equal(encrypted,null)
  global.fetch=async(url,opts)=>{assert.equal(opts.headers['xi-api-key'],key);return new Response('mock',{headers:{'Content-Type':'audio/mpeg'}})}
  assert.equal((await connect({key})).status,200)
