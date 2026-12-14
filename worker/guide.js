@@ -52,7 +52,12 @@ return {role,content:text.replace(/(?:\+?\d[\s()-]*){10,}/g,'[phone]')}
 })
 const ask=async(route,data)=>{
 let r=await fetch('https://api.openai.com/v1/'+route,{method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(18000)})
-if(!r.ok)throw Error()
+if(!r.ok){
+ const failure=(await r.json().catch(()=>null))?.error
+ const code=r.status===429&&/exceeded your current quota|insufficient_quota|billing hard limit/i.test([failure?.type,failure?.code,failure?.message].join(' '))?'insufficient_quota':failure?.code||failure?.type
+ const reason=['insufficient_quota','model_not_found','rate_limit_exceeded','invalid_api_key','billing_hard_limit_reached'].includes(code)?code:({401:'authentication',403:'permission',429:'capacity',400:'request'}[r.status]||'provider')
+ throw Object.assign(new Error(),{reason,stage:route==='moderations'?'moderation':'reply'})
+}
 return r.json()}
 let check=await ask('moderations',{model:'omni-moderation-latest',input:messages.filter(x=>x.role==='user').slice(-3).map(x=>x.content).join('\n')})
 if(check.results[0].categories['self-harm']||check.results[0].categories['self-harm/intent'])return json({crisis:true})
@@ -61,5 +66,5 @@ let out=JSON.parse(result.choices[0].message.content)
 if(out.crisis)return json({crisis:true})
 if(!out.text||typeof out.text!=='string'||out.text.includes('॥'))throw Error()
 return json({text:out.text.slice(0,1500),verse:typeof out.verse==='string'&&Object.hasOwn(teachings,out.verse)?out.verse:false})
-}catch{return json({error:true})}
+}catch(e){return json({error:true,stage:e.stage,reason:e.reason||(['TimeoutError','AbortError'].includes(e.name)?'timeout':e.name==='TypeError'?'connection':'response')})}
 }}
