@@ -198,7 +198,7 @@ new Function('assert',source+`
 for(l=0;l<3;l++){
  go(0);assert(!page.innerHTML.includes('Preview home'));assert(!page.innerHTML.includes('ElevenLabs voice'))
  assert(!page.innerHTML.includes('₹'));assert(page.innerHTML.includes('onclick="go(3)"'))
- go(3);left.onclick();assert.equal(s,0);go(14);assert(page.innerHTML.includes('onclick="go(2)"'));go(2);plan=2;render()
+ go(3);left.onclick();assert.equal(s,0);go(14);assert(!page.innerHTML.includes('privateVoice'));go(2);plan=2;render()
  assert(page.innerHTML.includes('Preview UPI · ₹399'))
  left.onclick();assert.equal(s,14);assert.equal(plan,2);go(0);go(3);assert(!page.innerHTML.includes('₹'));assert(page.innerHTML.includes('welcome'));right.onclick();assert.equal(s,3);assert(right.disabled);nick='';assert(!acceptName());nick='  ';assert(!acceptName());nick='123';assert(!acceptName());nick='किरण';assert(acceptName());assert.equal(s,5);left.onclick();assert.equal(s,3);go(4);assert.equal(s,5);right.onclick();assert.equal(s,11);assert(page.innerHTML.includes('welcomeVoice'));go(0)
  go(5);go(6);left.onclick();assert.equal(s,5)
@@ -406,8 +406,8 @@ for(l=0;l<3;l++){
  assert(!tabs().includes('openTab(10)'));assert(!page.innerHTML.includes('openTab(10)'))
  historyList=[{role:'user',text:'test'}];render();assert(page.innerHTML.includes('openTab(10)'))
  openTab(10);assert(page.innerHTML.includes('test'));go(14)
- assert.equal((page.innerHTML.match(/class=prefGroup/g)||[]).length,3)
  assert(page.innerHTML.includes('class=languageLine'))
+ assert(!page.innerHTML.includes('privateVoice')&&!page.innerHTML.includes('go(2)')&&!page.innerHTML.includes('go(18)'))
 }
 `)(assert)
 console.log('Three tabs, resume chat and grouped account passed')
@@ -418,3 +418,108 @@ assert(flightData.equals(fs.readFileSync('birds.webp')))
 assert.equal(flightData.toString('latin1').split('ANMF').length-1,150)
 assert(html.includes('src="/birds.webp"'));assert(!html.includes('restBirds'))
 console.log('Verified animated bird asset and all 150 frames served by worker')
+const dispatched=[]
+let mockPermission='default'
+global.Notification=class{
+ static get permission(){return mockPermission}
+ static async requestPermission(){mockPermission='granted';return mockPermission}
+ constructor(title,opts){this.title=title;this.opts=opts;dispatched.push(this)}
+}
+global.localStorage={removeItem(k){delete this[k]}}
+await new Function('assert','dispatched','setDeny',source+`
+return(async()=>{
+ l=0;go(8);assert(page.innerHTML.includes('Enable daily notifications'))
+ await setReminderEnabled(true)
+ assert.equal(reminder.enabled,true)
+ assert(localStorage.sakhaReminder.includes('"enabled":true'))
+ setReminderTime('08:30');assert.equal(reminder.time,'08:30')
+ const beforeTestDay=reminder.lastSentDay
+ testVerseNotification()
+ assert.equal(dispatched.length,1)
+ assert(dispatched[0].title.includes('Today’s Gita'))
+ assert.equal(dispatched[0].opts.body,cardFor(new Date(),seed).v[3])
+ assert.equal(reminder.lastSentDay,beforeTestDay)
+ const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);tomorrow.setHours(9,0,0,0)
+ assert.equal(checkReminderDue(tomorrow),true)
+ assert.equal(dispatched.length,2)
+ assert.equal(checkReminderDue(tomorrow),false)
+ assert.equal(dispatched.length,2)
+ go(14);assert(page.innerHTML.includes('Daily Gita notification'))
+ assert(page.innerHTML.includes('type=time'))
+ setDeny();await setReminderEnabled(true);assert.equal(reminder.enabled,false)
+ assert(page.innerHTML.includes('blocked'))
+ clearTimeout(reminderTimer)
+})()`)(assert,dispatched,()=>{mockPermission='denied'})
+console.log('Daily Gita verse Web Notifications scheduling, deduplication and permission checks passed')
+new Function('assert','localStorage',source+`
+ l=0;go(11)
+ assert(page.innerHTML.includes('openTab(19)')&&page.innerHTML.includes('Maha Mantra · 108 Japa'))
+ openTab(19)
+ assert.equal(s,19)
+ assert(page.innerHTML.includes('Hare Krishna Hare Krishna')&&page.innerHTML.includes('Hare Rama Hare Rama'))
+ assert.equal((tabs().match(/<button/g)||[]).length,3)
+ for(let i=0;i<108;i++)tapMala()
+ assert.equal(japaCount,108);assert.equal(japaRounds,1)
+ assert(page.innerHTML.includes('malaDone')&&page.innerHTML.includes('malaBurst')&&page.innerHTML.includes('malaBloom'))
+ assert(page.innerHTML.includes('Mala complete'))
+ tapMala()
+ assert.equal(japaCount,1)
+ undoMala();assert.equal(japaCount,0)
+ tapMala();tapMala();resetMala();assert.equal(japaCount,0)
+ setChant(1);assert(page.innerHTML.includes('Om Namo Bhagavate Vasudevaya'))
+ assert(localStorage.sakhaJapa.includes('"rounds":1')&&localStorage.sakhaJapa.includes('"chant":1'))
+`)(assert,global.localStorage)
+console.log('Chants & 108 Japa Maha Mantra counter and persistence checks passed')
+new Function('assert',source+`
+ const today=localDay()
+ days=new Set([today])
+ go(16);assert(!page.innerHTML.includes('streakParticles'))
+ days=new Set([today-2,today-1,today])
+ go(16);assert(page.innerHTML.includes('streakTitle milestone')&&page.innerHTML.includes('streakParticles'))
+`)(assert)
+console.log('Milestone streak celebration checks passed')
+new Function('assert','localStorage','Notification',source+`
+ l=0;reminder={enabled:false,time:'20:00',lastSentDay:null};reminderDismissed=false
+ days=new Set([localDay()]);bookmarks=['2.47']
+ go(11)
+ assert(page.innerHTML.includes('Today’s diya lit')&&page.innerHTML.includes('Saved (1)'))
+ assert(page.innerHTML.includes('verseReflect')&&page.innerHTML.includes('Remind me daily at 20:00'))
+ reflectVerse()
+ assert(draft.includes(cardFor(new Date(),seed).v[0]))
+ dismissReminderPrompt()
+ assert(!page.innerHTML.includes('Remind me daily at 20:00')&&localStorage.sakhaReminderDismissed==='1')
+`)(assert,global.localStorage,{permission:'default'})
+console.log('Home retention loop checks passed')
+await new Function('assert','localStorage',source+`
+ return (async()=>{
+  assert.equal(normalizePhone('+91','098765 43210'),'+919876543210')
+  assert(validPhone('+919876543210'))
+  assert(!validPhone('12345'))
+  let sentTo='',signedOut=false
+  window.sakhaAuth={
+   async sendOtp(num){sentTo=num;return true},
+   async verifyOtp(code){assert.equal(code,'123456');authUid='u_phone_1';authPhone=sentTo;return {uid:authUid}},
+   async signOut(){signedOut=true},
+   syncProfile(){}
+  }
+  l=0;go(0);go(3)
+  assert(page.innerHTML.includes('phoneInput')&&page.innerHTML.includes('Send OTP'))
+  nick='Arjuna';phoneCode='+91';phoneNumber='9876543210'
+  assert(await sendPhoneOtp())
+  assert.equal(sentTo,'+919876543210')
+  assert.equal(phoneStep,'otp')
+  assert(page.innerHTML.includes('otpInput'))
+  otpCode='123456'
+  assert(await verifyPhoneOtp())
+  assert.equal(s,5)
+  go(14)
+  assert(page.innerHTML.includes('+919876543210')&&page.innerHTML.includes('Synced'))
+  confirmLogout=true;render()
+  assert(page.innerHTML.includes('logoutCheck'))
+  logoutSession(false)
+  assert(signedOut)
+  assert.equal(s,0);assert(!homeReady);assert.equal(nick,'');assert.equal(authUid,'')
+ })()
+`)(assert,global.localStorage)
+console.log('Mobile number sign-up and log out checks passed')
+

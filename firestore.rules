@@ -1,0 +1,141 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (request.auth.token.phone_number is string && request.auth.token.phone_number.size() > 0)
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'displayName', 'language', 'goal', 'trackDays',
+        'days', 'bookmarks', 'japaChant', 'japaCount', 'japaRounds',
+        'createdAt', 'updatedAt'
+      ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'phoneNumber', 'language', 'goal', 'trackDays',
+          'days', 'bookmarks', 'japaChant', 'japaCount', 'japaRounds',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 32
+        && (!('phoneNumber' in data) || (
+          data.phoneNumber is string &&
+          data.phoneNumber.size() <= 24 &&
+          data.phoneNumber.matches('^(\\+[1-9][0-9]{6,15})?$')
+        ))
+        && data.language is int && data.language >= 0 && data.language <= 2
+        && data.goal is int && (data.goal == 3 || data.goal == 5 || data.goal == 7)
+        && data.trackDays is bool
+        && data.days is list
+        && data.days.size() <= 1500
+        && (data.days.size() == 0 || data.days[0] is int)
+        && data.bookmarks is list
+        && data.bookmarks.size() <= 100
+        && (data.bookmarks.size() == 0 || (data.bookmarks[0] is string && data.bookmarks[0].size() <= 16))
+        && data.japaChant is string && data.japaChant.size() <= 32
+        && data.japaCount is int && data.japaCount >= 0 && data.japaCount <= 108
+        && data.japaRounds is int && data.japaRounds >= 0 && data.japaRounds <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiaryEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'day', 'time', 'text', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'day', 'time', 'text', 'reply', 'verse', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.day is string && data.day.size() >= 1 && data.day.size() <= 40
+        && data.time is string && data.time.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && (!('reply' in data) || (data.reply is string && data.reply.size() <= 1500))
+        && (!('verse' in data) || (data.verse is string && data.verse.size() <= 16))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /users/{userId}/private/profile {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'phoneNumber', 'language', 'goal', 'trackDays',
+          'days', 'bookmarks', 'japaChant', 'japaCount', 'japaRounds', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    match /users/{userId}/diary/{entryId} {
+      allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      allow list: if isValidId(userId)
+        && isOwner(userId)
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isValidId(entryId)
+        && isOwner(userId)
+        && isValidDiaryEntry(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(entryId)
+        && isOwner(userId)
+        && isValidDiaryEntry(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'reply', 'verse', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+    }
+  }
+}

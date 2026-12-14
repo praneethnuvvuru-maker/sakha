@@ -16,6 +16,7 @@ return new Response(bytes,{headers:{'Content-Type':'audio/mpeg','Cache-Control':
 const eleven=Boolean(env.ELEVENLABS_API_KEY&&env.ELEVENLABS_VOICE_ID)
 const provider=eleven?'ElevenLabs':env.SARVAM_API_KEY?'Sarvam':''
 const json=data=>Response.json(data,{headers:{'Cache-Control':'no-store'}})
+if(path==='/firebase-applet-config.json'&&req.method==='GET')return new Response(firebaseCfg,{headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}})
 if(req.method==='GET' && path==='/')return new Response(html.replace('const provider=""','const provider='+JSON.stringify(provider)).replace('const live=false','const live='+Boolean(env.OPENAI_API_KEY)),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 if(!['/reply','/voice'].includes(path)||req.method!=='POST'||req.headers.get('Origin')!==new URL(req.url).origin||!req.headers.get('Content-Type')?.startsWith('application/json'))return new Response(null,{status:403})
 if(path==='/voice'){

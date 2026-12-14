@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile, preferences, streak progress, saved verses, and japa chant state for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "phoneNumber": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^(\\+[1-9][0-9]{6,15})?$"
+        },
+        "language": {
+          "type": "integer"
+        },
+        "goal": {
+          "type": "integer"
+        },
+        "trackDays": {
+          "type": "boolean"
+        },
+        "days": {
+          "type": "array"
+        },
+        "bookmarks": {
+          "type": "array"
+        },
+        "japaChant": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "japaCount": {
+          "type": "integer"
+        },
+        "japaRounds": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "language",
+        "goal",
+        "trackDays",
+        "days",
+        "bookmarks",
+        "japaChant",
+        "japaCount",
+        "japaRounds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiaryEntry": {
+      "title": "DiaryEntry",
+      "description": "Private daily diary entry and optional Sakha reflection owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "day": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "reply": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "verse": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "day",
+        "time",
+        "text",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Isolated private user profile and progress document readable and writable only by the owning verified user."
+    },
+    "/users/{userId}/diary/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/DiaryEntry"
+      },
+      "description": "Private user diary entries owned exclusively by userId."
+    }
+  }
+}
