@@ -19,8 +19,8 @@ const worker=(await import('data:text/javascript;base64,'+fs.readFileSync('dist/
 let req=()=>new Request('https://example.org/reply',{method:'POST',headers:{Origin:'https://example.org','Content-Type':'application/json'},body:JSON.stringify({history:[{role:'user',text:'exam'}],l:1,m:1})})
 assert((await (await worker.fetch(req(),{})).json()).offline)
 let crisis=false
-global.fetch=async url=>Response.json(url.endsWith('moderations')?{results:[{categories:{'self-harm':crisis}}]}:{choices:[{message:{content:'{"text":"test","verse":false}'}}]})
-assert.equal((await (await worker.fetch(req(),{OPENAI_API_KEY:'mock'})).json()).text,'test')
+global.fetch=async url=>Response.json(url.endsWith('moderations')?{results:[{categories:{'self-harm':crisis}}]}:{choices:[{message:{content:'{"selection":"2.47","text":"test"}'}}]})
+assert.equal((await (await worker.fetch(req(),{OPENAI_API_KEY:'mock'})).json()).text,JSON.parse(fs.readFileSync("verses.json")).find(v=>v[0]==="2.47")[4])
 crisis=true;assert((await (await worker.fetch(req(),{OPENAI_API_KEY:'mock'})).json()).crisis)
 console.log('Passed screen, conversation, distress and simulated API checks')
 for(const [width,height] of [[360,202],[648,900]]){
@@ -561,3 +561,20 @@ for(l=0;l<3;l++){
 }
 `)(assert)
 console.log('Distinct billing, provider and region messages passed in all three languages')
+const {conversation,spokenReply}=await import('../worker/sakha.mjs')
+const refs=Object.fromEntries(JSON.parse(fs.readFileSync('verses.json')).map(v=>[v[0],v.slice(3,6)]))
+for(let lang=0;lang<3;lang++){
+ const context=[{role:'user',content:'Help me'}]
+ const req=conversation(refs,context,lang,-1)
+ assert.deepEqual(req.messages.slice(1),context)
+ assert.equal(req.response_format.json_schema.strict,true)
+ for(const selection of [...req.response_format.json_schema.schema.properties.selection.enum,'99.99','constructor',null]){
+  const answer=spokenReply({selection,text:'arbitrary model answer'},refs,lang)
+  if(selection==='crisis'){assert.deepEqual(answer,{crisis:true});continue}
+  assert(answer.text&&!answer.text.includes('arbitrary model answer'))
+  if(['outside','clarify','99.99','constructor',null].includes(selection))assert.equal(answer.verse,false)
+  else assert(Object.hasOwn(refs,answer.verse))
+  if(Object.hasOwn(refs,selection))assert.equal(answer.text,refs[selection][lang])
+ }
+}
+console.log('All passage selections, languages, unsupported IDs and crisis routing passed')
