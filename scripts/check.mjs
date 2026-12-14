@@ -336,7 +336,7 @@ spoken.length=0
 await new Function('assert','document','spoken','controls',source+`
 return(async()=>{
  autoVoice=soundAllowed=true;historyList=[];s=11;l=1
- greetOnOpen();assert.equal(spoken.length,1);assert(spoken[0].text.includes('सखा'));assert.equal(spoken[0].pitch,0.9);assert.equal(spoken[0].rate,0.9)
+ greetOnOpen();assert.equal(spoken.length,1);assert.equal(spoken[0].text,'राधे राधे।');assert.equal(spoken[0].pitch,0.9);assert.equal(spoken[0].rate,0.9)
  spoken[0].onend();assert(controls.entryVoice.hidden)
  go(14);go(11);greetOnOpen();assert.equal(spoken.length,1)
  for(const condition of ['muted','crisis','sound']){
@@ -344,7 +344,7 @@ return(async()=>{
  historyList=condition==='crisis'?[{crisis:true}]:[];greetOnOpen();assert.equal(spoken.length,1)
  }
  historyList=[];autoVoice=soundAllowed=entryPending=true;s=0;l=0
- greetOnOpen();assert(spoken[1].text.includes('language'));spoken[1].onerror()
+ greetOnOpen();assert.equal(spoken[1].text,'राधे राधे।');assert.equal(spoken[1].lang,'hi-IN');spoken[1].onerror()
  assert(!controls.entryVoice.hidden);assert.equal(controls.entryVoice.innerText,'Hear welcome')
  playEntry(controls.entryVoice);assert.equal(spoken.length,3);stopVoice()
 })()`)(assert,dom,spoken,controls)
@@ -629,15 +629,7 @@ assert.equal(chooseVoice(voices,'hi-IN').name,'Madhur Natural')
 assert.equal(welcomeVoiceFor(voices,'en-IN').name,'Rishi')
 s=11
 for(l=0;l<3;l++){
- const heard=new Set()
- for(let i=0;i<4;i++){
-  openingIndex=undefined
-  const greeting=entryWords()
-  assert.equal(entryWords(),greeting)
-  assert(!greeting.endsWith('?'))
-  heard.add(greeting)
- }
- assert.equal(heard.size,4)
+ for(s of [0,11,12,14])assert.equal(entryWords(),'राधे राधे।')
 }
 `)(assert,{removeItem(k){delete this[k]}})
-console.log('Opening voice selection, fallback and greeting rotation passed')
+console.log('Opening voice selection, fallback and consistent Radhe Radhe greeting passed')

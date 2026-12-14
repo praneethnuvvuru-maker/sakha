@@ -530,25 +530,7 @@ const openingLink=birdLink||typeof location!=='undefined'&&location.hash==='#ope
 let introAudio,exitIntro,removeIntro,audioRun=0,soundAllowed=true
 try{soundAllowed=localStorage.sakhaOpeningSound!=='off'}catch{}
 let entryPending=true
-const openingGreetings=[
- ['Come, sit with me for a moment. The rest can wait.','आओ सखा, दो पल मेरे पास बैठो। बाकी बातें थोड़ी देर रुक सकती हैं।','आओ सखा, थोड़ी देर साथ बैठते हैं। बाकी सब बाद में।'],
- ['I’m glad you’re here. You can take your time finding the words.','सखा, तुम्हें देखकर अच्छा लगा। जो मन में है, धीरे धीरे कह देना।','अच्छा लगा तुम आए, सखा। आराम से बोलना, मैं यहीं हूँ।'],
- ['Even a little silence is welcome here. I’m right beside you.','सखा, आज कुछ देर चुप रहने का मन हो तो भी ठीक है। मैं यहीं हूँ।','सखा, अभी कुछ कहना ज़रूरी नहीं। बस थोड़ी देर साथ रह लेते हैं।'],
- ['Let yesterday rest for a moment. We can begin again, right here.','सखा, बीते कल को थोड़ी देर विश्राम दो। यहीं से फिर शुरू करते हैं।','सखा, कल की बात कल में रहने दो। चलो, आज फिर से शुरू करते हैं।']
-]
-let openingIndex
-function entryWords(){
- if(s===0)return pick('Welcome. We can talk in the language that feels like home.','आओ सखा। जिस भाषा में मन की बात सहज लगे, उसे चुन लो।','आओ सखा। जिस भाषा में बात करना आसान लगे, उसे चुन लो।')
- if(openingIndex===undefined){
-  openingIndex=0
-  try{
-   const saved=Number(localStorage.sakhaOpeningIndex)
-   if(Number.isInteger(saved)&&saved>=0)openingIndex=saved%openingGreetings.length
-   localStorage.sakhaOpeningIndex=String((openingIndex+1)%openingGreetings.length)
-  }catch{}
- }
- return openingGreetings[openingIndex][l]
-}
+function entryWords(){return 'राधे राधे।'}
 function playEntry(b){
  if(rec||document.hidden||historyList.at(-1)?.crisis)return
  b.hidden=false
@@ -843,7 +825,7 @@ async function say(text,b,onEnd){
  }else b.innerText='Retry audio'
  }}
  b.innerText=pick('Stop','रोकें','Rokein');b.setAttribute('aria-pressed','true')
- const lang=l===1||l===2&&/[ऀ-ॿ]/.test(text)?'hi-IN':'en-IN'
+ const lang=text===entryWords()||l===1||l===2&&/[ऀ-ॿ]/.test(text)?'hi-IN':'en-IN'
 
  if(neural||sessionVoice){
  try{
