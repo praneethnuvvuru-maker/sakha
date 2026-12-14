@@ -53,7 +53,6 @@ if(!r.ok){
 return r.json()}
 let check=await ask('moderations',{model:'omni-moderation-latest',input:messages.filter(x=>x.role==='user').slice(-3).map(x=>x.content).join('\n')})
 if(check.results[0].categories['self-harm']||check.results[0].categories['self-harm/intent'])return json({crisis:true})
-const result=await ask('chat/completions',conversation(teachings,messages,l,focusTopic,env.LLM_MODEL))
-return json(spokenReply(JSON.parse(result.choices[0].message.content),teachings,l))
+return json(await guide(ask,teachings,messages,l,env.LLM_MODEL))
 }catch(e){return json({error:true,stage:e.stage,reason:e.reason||(['TimeoutError','AbortError'].includes(e.name)?'timeout':e.name==='TypeError'?'connection':'response')})}
 }}

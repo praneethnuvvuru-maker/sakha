@@ -19,8 +19,8 @@ const worker=(await import('data:text/javascript;base64,'+fs.readFileSync('dist/
 let req=()=>new Request('https://example.org/reply',{method:'POST',headers:{Origin:'https://example.org','Content-Type':'application/json'},body:JSON.stringify({history:[{role:'user',text:'exam'}],l:1,m:1})})
 assert((await (await worker.fetch(req(),{})).json()).offline)
 let crisis=false
-global.fetch=async url=>Response.json(url.endsWith('moderations')?{results:[{categories:{'self-harm':crisis}}]}:{choices:[{message:{content:'{"selection":"2.47","text":"test"}'}}]})
-assert.equal((await (await worker.fetch(req(),{OPENAI_API_KEY:'mock'})).json()).text,JSON.parse(fs.readFileSync("verses.json")).find(v=>v[0]==="2.47")[4])
+global.fetch=async (url,opts)=>Response.json(url.endsWith('moderations')?{results:[{categories:{'self-harm':crisis}}]}:{choices:[{message:{content:JSON.stringify(JSON.parse(opts.body).response_format.json_schema.name==='passage'?{mode:'guide',id:'2.47'}:{mode:'reply',text:'test'})}}]})
+assert.equal((await (await worker.fetch(req(),{OPENAI_API_KEY:'mock'})).json()).text,'test')
 crisis=true;assert((await (await worker.fetch(req(),{OPENAI_API_KEY:'mock'})).json()).crisis)
 console.log('Passed screen, conversation, distress and simulated API checks')
 for(const [width,height] of [[360,202],[648,900]]){
@@ -561,20 +561,33 @@ for(l=0;l<3;l++){
 }
 `)(assert)
 console.log('Distinct billing, provider and region messages passed in all three languages')
-const {conversation,spokenReply}=await import('../worker/sakha.mjs')
-const refs=Object.fromEntries(JSON.parse(fs.readFileSync('verses.json')).map(v=>[v[0],v.slice(3,6)]))
-for(let lang=0;lang<3;lang++){
- const context=[{role:'user',content:'Help me'}]
- const req=conversation(refs,context,lang,-1)
- assert.deepEqual(req.messages.slice(1),context)
- assert.equal(req.response_format.json_schema.strict,true)
- for(const selection of [...req.response_format.json_schema.schema.properties.selection.enum,'99.99','constructor',null]){
-  const answer=spokenReply({selection,text:'arbitrary model answer'},refs,lang)
-  if(selection==='crisis'){assert.deepEqual(answer,{crisis:true});continue}
-  assert(answer.text&&!answer.text.includes('arbitrary model answer'))
-  if(['outside','clarify','99.99','constructor',null].includes(selection))assert.equal(answer.verse,false)
-  else assert(Object.hasOwn(refs,answer.verse))
-  if(Object.hasOwn(refs,selection))assert.equal(answer.text,refs[selection][lang])
+const {guide,requestedId}=await import('../worker/sakha.mjs')
+const book=JSON.parse(fs.readFileSync('gita.json'))
+const sizes=[47,72,43,42,29,47,30,28,34,42,55,20,35,27,20,24,28,78]
+assert.equal(Object.keys(book).length,701)
+assert.equal(requestedId('अध्याय १८ श्लोक ६६'),'18.66')
+assert.equal(requestedId('at 12:30 pm'),null)
+const exercise=async (text,route,answer,expected)=>{
+ let calls=0
+ const ask=async(path,data)=>{
+  assert.equal(data.store,false)
+  if(++calls===2&&expected)assert(data.messages[0].content.includes(book[expected]))
+  return {choices:[{message:{content:JSON.stringify(calls===1?route:answer)}}]}
  }
+ const reply=await guide(ask,book,[{role:'user',content:text}],0)
+ assert.equal(reply.verse,expected)
+ return reply
 }
-console.log('All passage selections, languages, unsupported IDs and crisis routing passed')
+for(const [i,n] of sizes.entries())for(let j=1;j<=n;j++){
+ const id=(i+1)+'.'+j
+ assert(book[id].includes(id)&&/[अ-ह]/.test(book[id]))
+ assert.equal((await exercise('Explain Gita '+id,{mode:'guide',id:'2.47'},{mode:'reply',text:'An application.'},id)).text,'An application.')
+}
+assert(!(await exercise('Python',{mode:'outside'},{text:'forbidden'},false)).text.includes('forbidden'))
+await exercise('Gita 99.99',{mode:'guide',id:'2.47'},null,false)
+await exercise('code',{mode:'guide',id:'6.5'},{mode:'outside',text:'no'},false)
+new Function('assert',source+`
+assert(teaching('18.66').includes('सर्वधर्मान्'))
+assert(!teaching('99.99'))
+`)(assert)
+console.log('All 701 references, contextual routing, scope and verse display passed')

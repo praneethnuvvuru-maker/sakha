@@ -960,6 +960,9 @@ function compose(){
  return '<div class=messageBox><div class=bar>'+btn('<svg aria-hidden=true viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/></svg>'+label,'mic(this)','voice')+'</div><div id=hint role=status></div><textarea id=entry rows=2 maxlength=1000 aria-label="'+prompt+'" placeholder="'+prompt+'" oninput="draft=this.value;this.previousElementSibling.textContent=String()">'+esc(draft)+'</textarea>'+btn(s===12?pick('Save entry','लिखकर रखें','Save karein'):pick('Send','भेजें','Bhejein'),'send()')+'</div>'
 }
 function teaching(id){
+ if(typeof id==='string'&&Object.hasOwn(gitaText,id)&&!verses.some(v=>v[0]===id)){
+  return '<details><summary>'+pick('Bhagavad Gita','भगवद्गीता','Bhagavad Gita')+' · '+esc(id)+'</summary><blockquote lang=sa>'+esc(gitaText[id]).split('\n').join('<br>')+'</blockquote></details>'
+ }
  const v=verses.find(row=>row[0]===(id===true?'2.47':id))
  return v?'<details><summary>'+pick('Bhagavad Gita','भगवद्गीता','Bhagavad Gita')+' · '+v[0]+'</summary><blockquote lang=sa>'+v[1]+'<br>'+v[2]+'</blockquote>'+v[3+l]+'</details>':''
 }

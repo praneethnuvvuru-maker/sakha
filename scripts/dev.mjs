@@ -3,11 +3,8 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const teachings = Object.fromEntries(
-  JSON.parse(fs.readFileSync('verses.json', 'utf8')).map(v => [v[0], v.slice(3,6)])
-)
-
-import {conversation,spokenReply} from '../worker/sakha.mjs'
+const teachings = JSON.parse(fs.readFileSync('gita.json','utf8'))
+import {guide} from '../worker/sakha.mjs'
 const mimeTypes = {
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
@@ -179,8 +176,7 @@ http.createServer(async (req, res) => {
     if (check.results[0].categories['self-harm'] || check.results[0].categories['self-harm/intent']) {
       return sendJson(res, {crisis: true})
     }
-    const result = await ask('chat/completions',conversation(teachings,messages,l,focusTopic,process.env.LLM_MODEL))
-    return sendJson(res,spokenReply(JSON.parse(result.choices[0].message.content),teachings,l))
+    return sendJson(res,await guide(ask,teachings,messages,l,process.env.LLM_MODEL))
   } catch {
     return sendJson(res, {error: true})
   }
