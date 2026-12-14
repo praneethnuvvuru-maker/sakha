@@ -633,3 +633,26 @@ for(l=0;l<3;l++){
 }
 `)(assert,{removeItem(k){delete this[k]}})
 console.log('Opening voice selection, fallback and consistent Radhe Radhe greeting passed')
+{
+ const token='a'.repeat(64),key='mock-eleven-key-'+ 'z'.repeat(24)
+ const hash=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex')
+ let encrypted=null
+ const env={ELEVENLABS_VOICE_ID:'sample',VOICE_SETUP_HASH:hash,VOICE_WRAP_KEY:Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'),VOICE_STORE:{
+ head:async()=>encrypted,get:async()=>({arrayBuffer:async()=>encrypted.buffer}),
+ put:async(_,bytes,opts)=>{assert.equal(opts.onlyIf.etagDoesNotMatch,'*');encrypted=bytes;return {}}
+ }}
+ const connect=(data,t=token)=>worker.fetch(new Request('https://example.org/connect-voice',{method:'POST',headers:{Origin:'https://example.org','Content-Type':'application/json','X-Voice-Setup':t},body:JSON.stringify(data)}),env)
+ assert.equal((await connect({key},'b'.repeat(64))).status,403)
+ assert.equal((await connect({check:true})).status,204)
+ global.fetch=async()=>new Response(null,{status:401})
+ assert.equal((await connect({key})).status,422)
+ assert.equal(encrypted,null)
+ global.fetch=async(url,opts)=>{assert.equal(opts.headers['xi-api-key'],key);return new Response('mock',{headers:{'Content-Type':'audio/mpeg'}})}
+ assert.equal((await connect({key})).status,200)
+ assert(!Buffer.from(encrypted).includes(key))
+ assert.equal((await connect({key})).status,409)
+ const pageText=await (await worker.fetch(new Request('https://example.org/'),env)).text()
+ assert(!pageText.includes(key)&&pageText.includes('const provider="ElevenLabs"'))
+ assert.equal(await (await worker.fetch(voiceReq(),env)).text(),'mock')
+ console.log('Voice setup authorization, validation, encryption, lock and reuse passed')
+}

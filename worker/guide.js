@@ -5,7 +5,11 @@ if(path==='/flute.mp3'&&req.method==='GET'){
 const bytes=Uint8Array.from(atob(melody),c=>c.charCodeAt(0))
 return new Response(bytes,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'private,max-age=86400'}})
 }
-const eleven=Boolean(env.ELEVENLABS_API_KEY&&env.ELEVENLABS_VOICE_ID)
+if(path==='/connect-voice')return connectVoice(req,env)
+let eleven=Boolean(env.ELEVENLABS_API_KEY&&env.ELEVENLABS_VOICE_ID)
+if(!eleven&&(path==='/'||path==='/voice')&&storageReady(env)){
+ try{eleven=Boolean(await env.VOICE_STORE.head(voiceObject))}catch{}
+}
 const provider=eleven?'ElevenLabs':env.SARVAM_API_KEY?'Sarvam':''
 const json=data=>Response.json(data,{headers:{'Cache-Control':'no-store'}})
 if(path==='/firebase-applet-config.json'&&req.method==='GET')return new Response(firebaseCfg,{headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}})
@@ -19,12 +23,7 @@ if(path==='/voice'){
  if(eleven){
  const input=text.replace(/(?:\+?\d[\s()-]*){10,}/g,'').trim()
  if(!input)return json({error:true})
- const model_id=['eleven_multilingual_v2','eleven_v3','eleven_flash_v2_5'].includes(model)?model:'eleven_v4'
- const v4=model_id==='eleven_v4'
- const result=await fetch('https://api.elevenlabs.io/v1/'+(v4?'text-to-dialogue':'text-to-speech/'+encodeURIComponent(env.ELEVENLABS_VOICE_ID))+'?output_format=mp3_44100_128',{
- method:'POST',headers:{'xi-api-key':env.ELEVENLABS_API_KEY,'Content-Type':'application/json',Accept:'audio/mpeg'},
- body:JSON.stringify(v4?{model_id,inputs:[{text:input,voice_id:env.ELEVENLABS_VOICE_ID}]}:{text:input,model_id}),
- signal:AbortSignal.timeout(25000)})
+ const result=await elevenSpeech(await readVoiceKey(env),env.ELEVENLABS_VOICE_ID,input,model)
  if(!result.ok)return json({error:true})
  return new Response(result.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'no-store'}})
  }
