@@ -24,8 +24,8 @@ service cloud.firestore {
 
     function isVerifiedUser() {
       return isSignedIn() && (
-        request.auth.token.email_verified == true ||
-        (request.auth.token.phone_number is string && request.auth.token.phone_number.size() > 0)
+        request.auth.token.get('email_verified',false) == true ||
+        (request.auth.token.get('phone_number','') is string && request.auth.token.get('phone_number','').size() > 0)
       );
     }
 

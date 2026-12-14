@@ -482,12 +482,11 @@ new Function('assert','localStorage','Notification',source+`
  l=0;reminder={enabled:false,time:'20:00',lastSentDay:null};reminderDismissed=false
  days=new Set([localDay()]);bookmarks=['2.47']
  go(11)
- assert(page.innerHTML.includes('Today’s diya lit')&&page.innerHTML.includes('Saved (1)'))
- assert(page.innerHTML.includes('verseReflect')&&page.innerHTML.includes('Remind me daily at 20:00'))
+ assert(!page.innerHTML.includes('Remind me daily at 20:00'))
+ assert(page.innerHTML.includes('verseReflect'))
  reflectVerse()
  assert(draft.includes(cardFor(new Date(),seed).v[0]))
- dismissReminderPrompt()
- assert(!page.innerHTML.includes('Remind me daily at 20:00')&&localStorage.sakhaReminderDismissed==='1')
+ go(14);assert(page.innerHTML.includes('addCalendar()')&&page.innerHTML.includes('Reminder time'))
 `)(assert,global.localStorage,{permission:'default'})
 console.log('Home retention loop checks passed')
 await new Function('assert','localStorage',source+`
@@ -513,7 +512,7 @@ await new Function('assert','localStorage',source+`
   assert(await verifyPhoneOtp())
   assert.equal(s,5)
   go(14)
-  assert(page.innerHTML.includes('+919876543210')&&page.innerHTML.includes('Synced'))
+  assert(page.innerHTML.includes('+919876543210')&&!page.innerHTML.includes('Synced'))
   confirmLogout=true;render()
   assert(page.innerHTML.includes('logoutCheck'))
   logoutSession(false)
@@ -523,3 +522,30 @@ await new Function('assert','localStorage',source+`
 `)(assert,global.localStorage)
 console.log('Mobile number sign-up and log out checks passed')
 
+const firebaseSource=html.split('<script type="module">')[1].split('</script>')[0]
+ .replace(/import\s*\{[\s\S]*?\}\s*from\s*'[^']+';/g,'').replace('initFirebase();','')
+await new Function('assert','localStorage','location',source+`
+return (async()=>{
+ const doc=()=>{},collection=()=>{},query=(...a)=>a,where=()=>{},limit=n=>n,orderBy=()=>{},documentId=()=>{},startAfter=x=>x.id
+ const getDocFromServer=async()=>({exists:()=>true,data:()=>({displayName:'Alice'})})
+ let calls=0
+ const getDocsFromServer=async q=>{
+  calls++;assert.equal(q.at(-1),50)
+  if(calls===2)assert(q.includes('d49'))
+  return {docs:Array.from({length:calls===1?50:3},(_,i)=>({id:'d'+(calls===1?i:i+50),data:()=>({text:'secret',day:'2026-12-14',createdAt:{toMillis:()=>calls*100+i}})}))}
+ }
+ `+firebaseSource+`
+ auth={currentUser:{uid:'alice'}};db={};switchAccount('alice')
+ await startSync()
+ assert.equal(syncState,'ready');assert.equal(journal.length,53);assert.equal(journal[0].id,'d52')
+ await enqueue(channel,async()=>{throw Error('offline')})
+ assert.equal(syncState,'error');assert.equal(syncLabel(),'Sync failed')
+ const stale=channel
+ logoutSession(false);assert.equal(journal.length,0)
+ switchAccount('bob');assert(!active(stale));go(12)
+ assert.equal(journal.length,0);assert(!page.innerHTML.includes('secret'))
+ switchAccount('alice');assert.equal(journal.length,53)
+ reminder.time='19:35'
+ assert.match(calendarFile(),/DTSTART:[0-9]{8}T193500/);assert(calendarFile().includes('RRULE:FREQ=DAILY'))
+})()`)(assert,{removeItem(k){delete this[k]}},{hostname:'example.org',origin:'https://example.org'})
+console.log('Account isolation, 53-entry pagination, failed sync and calendar passed')

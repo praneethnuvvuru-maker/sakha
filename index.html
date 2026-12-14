@@ -630,6 +630,21 @@ ripples.innerHTML=Array.from({length:5},(_,k)=>'<g style="--lag:-'+k+'s">'+Array
 flower.innerHTML=Array.from({length:65},(_,i)=>{let x=i*197%680,y=872+Math.sin(i*17)*33;return '<ellipse fill="#101635" cx="'+x+'" cy="'+y+'" rx="'+(18+i%22)+'" ry="'+(6+i%5)+'"/>'}).join('')
 }
 stars.innerHTML=Array.from({length:88},(_,j)=>'<circle opacity=".65" cx="'+(j*137%680)+'" cy="'+(j*73%430)+'" r="'+(.55+j%3*.46)+'"/>').join('')
+let authUid='',authPhone='',authEmail='',authReady=false,accountEpoch=0,syncState='local'
+const scoped=(key,uid=authUid)=>uid?'sakha:'+encodeURIComponent(uid)+':'+key:key
+function syncLabel(){
+ if(syncState==='ready')return pick('Synced','सिंक हुआ','Synced')
+ if(syncState==='pending')return pick('Syncing…','सिंक हो रहा है…','Sync ho raha hai…')
+ return syncState==='error'?pick('Sync failed','सिंक नहीं हुआ','Sync nahi hua'):pick('Saved locally','डिवाइस पर सेव','Device par saved')
+}
+function setSync(state){
+ syncState=state
+ if(typeof document==='undefined')return
+ const badge=document.getElementById('syncBadge')
+ if(badge)badge.textContent=syncLabel()
+ const retry=document.getElementById('retryCloud')
+ if(retry)retry.hidden=state!=='error'
+}
 let [s,l]=(()=>{try{return JSON.parse(localStorage.sakha||'[0,0]')}catch{return [0,0]}})(),plan=0,m=0,topic=0,branch=0
 const pick=(...a)=>a[l],btn=(t,f='go(s+1)',c='cta')=>'<button class="'+c+'" onclick="'+f+'">'+t+'</button>',rows=(a,v,k,icons)=>a.map((x,j)=>'<button class=row aria-pressed="'+(v===j)+'" onclick="'+k+'='+j+';'+(k==='branch'?'answered=true;':'')+'render()">'+(icons?'<i>'+icons[j]+'</i>':'')+x+'</button>').join('')
 try{[s,l,topic,branch,m,plan=0,answered=false]=JSON.parse(localStorage.flow2||"[0,0,0,0,0]")}catch{}
@@ -639,7 +654,7 @@ let nick='',historyList=[],memory=false,busy=false,rec,run=0,mode='',verseHTML='
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const crisisText=()=>pick('I’m concerned about your safety. Please stay with someone you trust and move away from anything that could hurt you. If you might act now or are in immediate danger, call local emergency services or go to the nearest emergency department. Are you safe right now?', 'मुझे आपकी सुरक्षा की चिंता है। किसी भरोसेमंद व्यक्ति के साथ रहें और नुकसान पहुँचाने वाली चीज़ों से दूर हो जाएँ। अगर अभी खतरा है तो स्थानीय आपात सेवा को फ़ोन करें या नज़दीकी अस्पताल की इमरजेंसी में जाएँ। क्या आप अभी सुरक्षित हैं?', 'Mujhe aapki safety ki chinta hai. Kisi bharosemand insaan ke paas rahiye aur khatarnak cheezon se door ho jaiye. Agar abhi khatra hai toh local emergency services ko call kijiye ya paas ke hospital ki emergency mein jaiye. Kya aap abhi safe hain?')
 const risk=t=>/suicid|kill myself|end my life|hurt myself|self[ -]?harm|want to die|better off without me|don.t want to live|marna (chaht|hai)|jeena nahi|jaan den|khud ko (maar|khatam)|आत्महत्या|मरना चाह|जीना नहीं|खुद को मार|जान दे|खुदकुशी/i.test(t)
-function remember(){try{if(memory)localStorage.sakhaChat=JSON.stringify({l,m,historyList:historyList.slice(-30)});else localStorage.removeItem('sakhaChat')}catch{issue='Could not save on this device.'}}
+function remember(){try{if(memory)localStorage[scoped('sakhaChat')]=JSON.stringify({l,m,historyList:historyList.slice(-30)});else localStorage.removeItem(scoped('sakhaChat'))}catch{issue='Could not save on this device.'}}
 function clearChat(){if(historyList.length&&typeof confirm==='function'&&!confirm('Clear the current conversation? Your diary is kept separately.'))return;focusTopic=-1;recentVoice.clear();run++;busy=false;draft='';historyList=[];issue='';remember();go(homeReady?11:5)}
 const provider=""
 const neural=Boolean(provider)
@@ -994,15 +1009,44 @@ try{
  if(['#home','#card'].includes(location.hash)){s=location.hash==='#card'?15:11;history.replaceState(null,'',location.pathname+location.search)}
 }catch{}
 let previousChat=null,journal=[],journalError='',journalSaved=false,writing=false
+function switchAccount(uid){
+ if(uid===authUid)return
+ accountEpoch++;run++;stopVoice()
+ if(rec){rec.abort();rec=null}
+ clearTimeout(reminderTimer)
+ draft='';issue='';historyList=[];previousChat=null;busy=false;memory=false;recentVoice.clear()
+ journal=[];diary=null;writing=false;journalSaved=false;journalError='';selectedVerse=null
+ focusTopic=-1;litEntry=false;showGreeting=false;days=new Set();bookmarks=[];trackDays=true;goal=3
+ japaCount=japaRounds=chantId=0;chantLoop=false;japaSound=true
+ reminder={enabled:false,time:'20:00',lastSentDay:null};reminderDismissed=false;reminderStatus=''
+ authPhone=authEmail='';authUid=uid;setSync(uid?'pending':'local')
+ try{
+  journal=journalRead()
+  const progress=JSON.parse(localStorage[scoped('sakhaProgress')]||'{}')
+  trackDays=progress.track!==false
+  days=new Set(trackDays?(progress.days||[]).filter(Number.isInteger):[])
+  bookmarks=(progress.saved||[]).filter(id=>verses.some(v=>v[0]===id))
+  if([3,5,7].includes(progress.goal))goal=progress.goal
+  const j=JSON.parse(localStorage[scoped('sakhaJapa')]||'{}')
+  if(mantras[j.chant])chantId=j.chant
+  japaCount=j.count||0;japaRounds=j.rounds||0;japaSound=j.sound!==false
+  const chat=JSON.parse(localStorage[scoped('sakhaChat')]||'null')
+  if(Array.isArray(chat?.historyList)){memory=true;historyList=chat.historyList}
+  const saved=JSON.parse(localStorage[scoped('sakhaReminder')]||'null')
+  if(saved&&/^([01]\d|2[0-3]):[0-5]\d$/.test(saved.time))reminder=saved
+  reminderDismissed=localStorage[scoped('sakhaReminderDismissed')]==='1'
+  scheduleReminder()
+ }catch{journalError='Unable to load local data.'}
+}
 function journalRead(){
- const data=JSON.parse(localStorage.sakhaDiary||'[]')
+ const data=JSON.parse(localStorage[scoped('sakhaDiary')]||'[]')
  if(!Array.isArray(data))throw Error()
  return data
 }
 function journalWrite(update){
  try{
   const next=update(journalRead())
-  localStorage.sakhaDiary=JSON.stringify(next)
+  localStorage[scoped('sakhaDiary')]=JSON.stringify(next)
   journal=next;journalError='';return true
  }catch{
   journalError=pick('Couldn’t save changes on this browser. Check your storage and try again.','बदलाव सेव नहीं हुए। जगह जाँच कर फिर कोशिश करें।','Save nahi hua. Storage check karke phir try karein.')
@@ -1042,31 +1086,31 @@ function tabs(){
 const localDay=(date=new Date())=>Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000)
 let days=new Set(),bookmarks=[],goal=3,selectedVerse=null,saveWarning='',trackDays=true
 try{
- const data=JSON.parse(localStorage.sakhaProgress||'{}')
+ const data=JSON.parse(localStorage[scoped('sakhaProgress')]||'{}')
  trackDays=data.track!==false
  if(trackDays)days=new Set((data.days||[]).filter(Number.isInteger))
  bookmarks=[...new Set((data.saved||[]).filter(id=>verses.some(v=>v[0]===id)))]
  if([3,5,7].includes(data.goal))goal=data.goal
 }catch{}
 function persistProgress(){
- try{localStorage.sakhaProgress=JSON.stringify({days:[...days],saved:bookmarks,goal,track:trackDays});saveWarning=''}
+ try{localStorage[scoped('sakhaProgress')]=JSON.stringify({days:[...days],saved:bookmarks,goal,track:trackDays});saveWarning=''}
  catch{saveWarning='Changes will last only in this tab.'}
  if(typeof window!=='undefined')window.sakhaAuth?.syncProfile?.()
 }
 let reminder={enabled:false,time:'20:00',lastSentDay:null},reminderTimer,reminderStatus='',reminderDismissed=false
 try{
- reminderDismissed=localStorage.sakhaReminderDismissed==='1'
- const saved=JSON.parse(localStorage.sakhaReminder||'null')
+ reminderDismissed=localStorage[scoped('sakhaReminderDismissed')]==='1'
+ const saved=JSON.parse(localStorage[scoped('sakhaReminder')]||'null')
  if(saved&&typeof saved==='object'){
   if(typeof saved.enabled==='boolean')reminder.enabled=saved.enabled
   if(typeof saved.time==='string'&&/^\d{2}:\d{2}$/.test(saved.time))reminder.time=saved.time
   if(Number.isInteger(saved.lastSentDay))reminder.lastSentDay=saved.lastSentDay
  }
 }catch{}
-function dismissReminderPrompt(){reminderDismissed=true;try{localStorage.sakhaReminderDismissed='1'}catch{};render()}
+function dismissReminderPrompt(){reminderDismissed=true;try{localStorage[scoped('sakhaReminderDismissed')]='1'}catch{};render()}
 function reminderSupported(){return typeof Notification!=='undefined'}
 function reminderPermission(){return reminderSupported()?Notification.permission:'unsupported'}
-function persistReminder(){try{localStorage.sakhaReminder=JSON.stringify(reminder)}catch{}}
+function persistReminder(){try{localStorage[scoped('sakhaReminder')]=JSON.stringify(reminder)}catch{}}
 function nextReminderDate(now=new Date()){
  const [h,m]=reminder.time.split(':').map(Number)
  const target=new Date(now.getFullYear(),now.getMonth(),now.getDate(),h,m,0,0)
@@ -1086,7 +1130,7 @@ function showVerseNotification(isTest=false,now=new Date()){
  const day=localDay(now)
  const v=cardFor(now,seed).v
  const title=pick('Today’s Gita','आज की गीता','Aaj ki Gita')+' · '+v[0]
- const n=new Notification(title,{body:v[3+l],tag:isTest?'sakha-test-verse':'sakha-daily-verse-'+day})
+ let n;try{n=new Notification(title,{body:v[3+l],tag:isTest?'sakha-test-verse':'sakha-daily-verse-'+day})}catch{return false}
  n.onclick=()=>{window.focus?.();if(homeReady)go(11);n.close?.()}
  if(!isTest){reminder.lastSentDay=day;persistReminder()}
  return true
@@ -1156,13 +1200,28 @@ function testVerseNotification(){
  }
  render()
 }
+function calendarFile(){
+ const d=nextReminderDate(),pad=x=>String(x).padStart(2,'0')
+ const local=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'T'+pad(d.getHours())+pad(d.getMinutes())+'00'
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+Z/,'Z')
+ const label=pick('Daily Gita with Sakha','सखा संग गीता','Sakha ke saath Gita')
+ return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sakha//Daily Gita//EN','BEGIN:VEVENT','UID:daily-gita@'+location.hostname,'DTSTAMP:'+stamp,'DTSTART:'+local,'DURATION:PT5M','RRULE:FREQ=DAILY','SUMMARY:'+label,'URL:'+location.origin+'/','BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0S','DESCRIPTION:'+label,'END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n')
+}
+function addCalendar(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([calendarFile()],{type:'text/calendar;charset=utf-8'}))
+ a.download='sakha.ics';document.body.appendChild(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
 function reminderBox(){
  const active=reminder.enabled&&reminderPermission()==='granted'
  const status=reminderStatus||(active||reminderPermission()==='denied'?reminderSummary():'')
  return '<div class=reminderSetting>'+
  '<label><input type=checkbox '+(active?'checked':'')+' onchange="setReminderEnabled(this.checked)"> '+pick('Daily Gita notification','रोज़ गीता नोटिफ़िकेशन','Daily Gita notification')+'</label>'+
- (active?'<div class=reminderControls><label class=reminderTime><span>'+pick('Time','समय','Time')+'</span><input type=time value="'+esc(reminder.time)+'" aria-label="Reminder time" onchange="setReminderTime(this.value)"></label>'+
- btn(pick('Test','टेस्ट','Test'),'testVerseNotification()','anotherPage')+'</div>':'')+
+ '<div class=reminderControls><label class=reminderTime><span>'+pick('Time','समय','Time')+'</span><input type=time value="'+esc(reminder.time)+'" aria-label="Reminder time" onchange="setReminderTime(this.value)"></label>'+
+ (active?btn(pick('Test','टेस्ट','Test'),'testVerseNotification()','anotherPage') : '')+'</div>'+
+ btn(pick('Add to calendar','कैलेंडर में जोड़ें','Calendar mein jodein'),'addCalendar()','anotherPage')+
+ '<p class=note>'+pick('Browser alerts need Sakha open. Import once into your calendar for daily reminders when closed.','ब्राउज़र अलर्ट के लिए सखा खुला रखें। बंद होने पर भी याद दिलाने के लिए कैलेंडर में एक बार जोड़ें।','Browser alerts ke liye Sakha khula rakhein. Band hone par bhi reminder ke liye calendar mein ek baar jodein.')+'</p>'+
  (status?'<p class=note role=status>'+esc(status)+'</p>':'')+
  '</div>'
 }
@@ -1254,17 +1313,14 @@ function home(){
  window.todayMeaning=v[l===2?4:3+l]
  const dawn='<svg class=dawn aria-hidden=true viewBox="0 0 440 100" preserveAspectRatio="none"><g fill="#ffd89b"><circle cx="359" cy="62" r="47" opacity=".09"/><circle cx="359" cy="62" r="34" opacity=".14"/><circle cx="359" cy="62" r="24"/><path d="M260 45l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM412 14l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/></g><path fill="#80647d" d="M0 82Q85 57 148 68T273 60T354 66L440 32V100H0Z"/><path fill="#51496e" d="M0 58Q68 97 176 78T350 80Q413 46 440 59V100H0Z"/><path fill="#181f44" d="M0 74Q66 72 125 88Q264 61 333 88L440 67V100H0Z"/><path stroke="#fbd599" stroke-linecap="round" d="M343 88h31m-25 4h18m-28 4h40"/></svg>'
  const share='<svg aria-hidden=true viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-4M8 13l7 4"/></svg>'
- const habitText=a.done?pick((a.current?a.current+'-day streak · ':'')+'Today’s diya lit',(a.current?a.current+' दिन की लड़ी · ':'')+'आज का दीया जल गया',(a.current?a.current+' din ki streak · ':'')+'Aaj ka diya jal gaya'):a.current?pick(a.current+'-day streak · Light today’s diya',a.current+' दिन की लड़ी · आज का दीया जलाएँ',a.current+' din ki streak · Aaj ka diya jalayein'):pick('Start your streak · '+a.week+' of '+goal+' this week','रोज़ की लड़ी शुरू करें · '+a.week+'/'+goal,'Streak shuru karein · '+a.week+'/'+goal)
- const habitStrip=trackDays||bookmarks.length?'<div class=homeHabit>'+(trackDays?btn(diya(a.done)+'<span>'+habitText+'</span>','go(16)','habitJump'):'<span></span>')+(bookmarks.length?btn(pick('Saved ('+bookmarks.length+')','सहेजे ('+bookmarks.length+')','Saved ('+bookmarks.length+')')+' ›','go(17)','savedJump'):'')+'</div>':''
- const remindBar=reminderSupported()&&!reminder.enabled&&reminderPermission()!=='denied'&&!reminderDismissed?'<div class=remindPrompt>'+btn(pick('Remind me daily at '+reminder.time,'रोज़ '+reminder.time+' पर याद दिलाएँ','Roz '+reminder.time+' pe yaad dilayein'),'setReminderEnabled(true)','remindAction')+btn('×','dismissReminderPrompt()','remindClose" aria-label="'+pick('Dismiss daily reminder','रिमाइंडर हटाएँ','Reminder hatayein'))+'</div>':''
  return '<div class=homeLead><h1>'+pick('Namaste','नमस्ते','Namaste')+(nick?', '+esc(nick):'')+'</h1>'+
  (showGreeting?greetingBox():'<p>'+pick('What’s on your mind today?','आज मन में क्या चल रहा है?','Aaj mann mein kya chal raha hai?')+'</p>')+'</div>'+
  compose()+'<div class=homeOptions>'+voiceSwitch()+btn(pick('Help me start','कैसे शुरू करूँ?','Kaise shuru karun?'),'openTab(13)','promptHelp')+'</div>'+
  (historyList.length?btn('<svg viewBox="0 0 24 24" aria-hidden=true><path d="'+icons[2]+'"/></svg>'+pick('Continue conversation','बात आगे बढ़ाएँ','Baat aage badhayein')+'<span>›</span>','openTab(10)','resumeChat'):'')+
- habitStrip+(live?notice():'')+'<div class=homeVerse>'+dawn+'<div class=verseTop><strong>'+pick('Today’s Gita','आज की गीता','Aaj ki Gita')+' · '+v[0]+'</strong>'+saveButton(v)+'</div>'+saveWarning+
+ notice()+'<div class=homeVerse>'+dawn+'<div class=verseTop><strong>'+pick('Today’s Gita','आज की गीता','Aaj ki Gita')+' · '+v[0]+'</strong>'+saveButton(v)+'</div>'+saveWarning+
  '<p>'+v[3+l]+'</p><details><summary>'+pick('Read shloka','श्लोक पढ़ें','Shlok padhein')+'</summary><div lang=sa>'+v[1]+'<br>'+v[2]+'</div></details>'+
  '<div class=verseActions>'+btn(pick('Listen','सुनें','Sunein'),'say(window.todayMeaning,this)','audio')+btn(pick('Reflect','विचार करें','Sochhein'),'reflectVerse()','verseReflect')+btn(share+pick('Share card','कार्ड शेयर करें','Card share karein'),'go(15)','cardLink')+'</div></div>'+
- btn('<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8" stroke-dasharray="1.4 3.4" stroke-linecap="round"/><circle cx="12" cy="4" r="1.4" fill="currentColor" stroke="none"/></svg>'+pick('Maha Mantra · 108 Japa','महामंत्र · 108 जप','Maha Mantra · 108 Japa')+(japaCount||japaRounds?'<small class=japaMeta>'+(japaCount?japaCount+'/108':'')+(japaCount&&japaRounds?' · ':'')+(japaRounds?japaRounds+' '+pick('mala','माला','mala'):'')+'</small>':'')+'<span>›</span>','openTab(19)','resumeChat chantLink')+remindBar+(live?'':notice())
+ btn('<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8" stroke-dasharray="1.4 3.4" stroke-linecap="round"/><circle cx="12" cy="4" r="1.4" fill="currentColor" stroke="none"/></svg>'+pick('Maha Mantra · 108 Japa','महामंत्र · 108 जप','Maha Mantra · 108 Japa')+(japaCount||japaRounds?'<small class=japaMeta>'+(japaCount?japaCount+'/108':'')+(japaCount&&japaRounds?' · ':'')+(japaRounds?japaRounds+' '+pick('mala','माला','mala'):'')+'</small>':'')+'<span>›</span>','openTab(19)','resumeChat chantLink')
 }
 const mantras=[
  {
@@ -1291,7 +1347,7 @@ const mantras=[
 ]
 let chantId=0,japaCount=0,japaRounds=0,japaSound=true,chantLoop=false
 try{
- const savedJapa=JSON.parse(localStorage.sakhaJapa||'null')
+ const savedJapa=JSON.parse(localStorage[scoped('sakhaJapa')]||'null')
  if(savedJapa&&typeof savedJapa==='object'){
   if(Number.isInteger(savedJapa.chant)&&savedJapa.chant>=0&&savedJapa.chant<mantras.length)chantId=savedJapa.chant
   if(Number.isInteger(savedJapa.count)&&savedJapa.count>=0&&savedJapa.count<=108)japaCount=savedJapa.count
@@ -1300,7 +1356,7 @@ try{
  }
 }catch{}
 function persistJapa(){
- try{localStorage.sakhaJapa=JSON.stringify({chant:chantId,count:japaCount,rounds:japaRounds,sound:japaSound})}catch{}
+ try{localStorage[scoped('sakhaJapa')]=JSON.stringify({chant:chantId,count:japaCount,rounds:japaRounds,sound:japaSound})}catch{}
  if(typeof window!=='undefined')window.sakhaAuth?.syncProfile?.()
 }
 function chimeBead(complete=false){
@@ -1424,7 +1480,7 @@ function daily(){
  const alert=journalError?'<p role=alert>'+esc(journalError)+'</p>':''
  const date=new Date().toLocaleDateString(l===1?'hi-IN':'en-IN',{weekday:'long',day:'numeric',month:'long'})
  const form='<div class=diaryPaper>'+feather()+'<div class=paperDate>'+date+'</div><h2>'+pick('How was your day?','आज का दिन कैसा रहा?','Aaj ka din kaisa raha?')+'</h2>'+compose()+'</div>'+
- '<p class=storageNote><svg aria-hidden=true viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v2"/></svg>'+pick('Anyone using this browser can read saved entries.','इस ब्राउज़र का इस्तेमाल करने वाले आपकी डायरी पढ़ सकते हैं।','Is browser ko use karne wale aapki diary padh sakte hain.')+'</p>'+(live?notice():'')
+ '<p class=storageNote><svg aria-hidden=true viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v2"/></svg>'+(authUid?pick('Saved to this browser and synced to your account when online.','इस ब्राउज़र में सेव होता है और ऑनलाइन होने पर खाते में सिंक होता है।','Browser mein save hota hai aur online account se sync hota hai.'):pick('Anyone using this browser can read saved entries.','इस ब्राउज़र का इस्तेमाल करने वाले आपकी डायरी पढ़ सकते हैं।','Is browser ko use karne wale aapki diary padh sakte hain.'))+'</p>'+notice()
  const confirmation=journalSaved&&diary?'<div class=diaryReceipt><span role=status>'+diaryWords()+'</span>'+btn(pick('Listen','सुनें','Sunein'),'diaryVoice(this)','audio')+'</div>':''
  const add=btn(pick('＋ New entry','＋ नई बात लिखें','＋ Nayi entry'),'writing=true;journalSaved=false;draft=String();render()','anotherPage')
  if(writing)return head+alert+form+btn(pick('Cancel','वापस','Wapas'),'writing=false;draft=String();render()','')
@@ -1468,11 +1524,17 @@ function removeDay(i){
  const item=journal[i]
  if(!item)return
  journalSaved=false
- journalWrite(list=>list.filter(x=>x.id!==item.id))
+ if(authUid){
+  try{
+   const key=scoped('pendingDeletes')
+   localStorage[key]=JSON.stringify([...new Set([...JSON.parse(localStorage[key]||'[]'),item.id])])
+  }catch{journalError='Could not save deletion. Please retry.';render();return}
+ }
+ if(!journalWrite(list=>list.filter(x=>x.id!==item.id))){render();return}
  if(typeof window!=='undefined')window.sakhaAuth?.deleteDiaryEntry?.(item.id)
  render()
 }
-function notice(){return ''}
+function notice(){return '<p class=note>'+ (live?pick('AI replies use your last 8 messages via OpenAI. Leave out personal details.','पिछले 8 संदेश OpenAI को जाते हैं। निजी जानकारी न लिखें।','Pichhle 8 messages OpenAI ko jaate hain. Personal details na likhein.'):pick('Preview · Prewritten replies','डेमो · पहले से लिखे जवाब','Demo · Pehle se likhe jawaab'))+'</p>'}
 function stuck(){
  return '<h1>What’s going on?</h1><div class=chips>'+topics.map((name,i)=>'<button aria-pressed="'+(i===focusTopic)+'" onclick="focusTopic=focusTopic==='+i+'?-1:'+i+';render()">'+name+'</button>').join('')+'</div>'+compose()+notice()
 }
@@ -1485,37 +1547,43 @@ function logoutSession(wipe=clearDeviceData){
  historyList=[];previousChat=null;recentVoice.clear()
  nick='';answered=false;plan=0;topic=0;branch=0
  phoneNumber='';otpCode='';phoneStep='input';phoneError='';phoneBusy=false
- authUid='';authPhone='';authEmail=''
+ const leavingUid=authUid
  showGreeting=false;journalSaved=false;writing=false;litEntry=false;selectedVerse=null
  confirmLogout=false;clearDeviceData=false
  try{
-  sessionStorage.removeItem('sakhaName')
+  try{sessionStorage.removeItem('sakhaName')}catch{}
   localStorage.removeItem('homeReady')
   localStorage.removeItem('flow2')
-  localStorage.removeItem('sakhaChat')
+  localStorage.removeItem(scoped('sakhaChat'))
   if(wipe){
-   ['sakhaDiary','sakhaProgress','sakhaJapa','sakhaReminder','sakhaReminderDismissed','sakhaOpeningSound','sakhaMotion','sakhaAutoVoice','fluteLevel','sakha','todaySakha'].forEach(k=>localStorage.removeItem(k))
+   ['sakhaDiary','sakhaProgress','sakhaJapa','sakhaReminder','sakhaReminderDismissed','todaySakha','pendingDeletes','profileDirty'].forEach(k=>localStorage.removeItem(scoped(k,leavingUid)))
    journal=[];journalError='';days=new Set();bookmarks=[];goal=3;trackDays=true;saveWarning=''
    japaCount=0;japaRounds=0;chantId=0
    reminder={enabled:false,time:'20:00',lastSentDay:null};reminderDismissed=false;reminderStatus=''
   }
  }catch{}
- if(typeof window!=='undefined')window.sakhaAuth?.signOut?.().catch(()=>{})
+ switchAccount('')
+ if(typeof window!=='undefined')window.sakhaAuth?.signOut?.().catch(()=>{issue='Sign-out failed. Please reconnect and try again.'})
  go(0)
 }
+function startLogin(){phoneStep='input';phoneError='';go(3)}
 function account(){
  const identityRow=authUid
-  ?'<div class=accountIdentity><div><strong>'+esc(nick||pick('Signed in','साइन इन','Signed in'))+'</strong><small>'+esc(authPhone||authEmail||pick('Mobile account','मोबाइल खाता','Mobile account'))+'</small></div><span class=accountBadge>'+pick('✓ Synced','✓ सिंक','✓ Synced')+'</span></div>'
-  :btn(pick('Sign up with mobile','मोबाइल नंबर से जुड़ें','Mobile number se sign up karein')+'<span>'+pick('Sync & backup','सिंक करें','Sync karein')+'</span>','phoneStep="input";phoneError="";go(3)','prefAction logoutAction')
+  ?'<div class=accountIdentity><div><strong>'+esc(nick||pick('Signed in','साइन इन','Signed in'))+'</strong><small>'+esc(authPhone||authEmail||pick('Mobile account','मोबाइल खाता','Mobile account'))+'</small></div><span id=syncBadge role=status class=accountBadge>'+syncLabel()+'</span></div><button id=retryCloud '+(syncState==='error'?'':'hidden')+' onclick="window.sakhaAuth.retry()">'+pick('Retry sync','फिर सिंक करें','Sync dobara karein')+'</button>'
+  :btn(pick('Sign up with mobile','मोबाइल नंबर से जुड़ें','Mobile number se sign up karein')+'<span>'+pick('Sync & backup','सिंक करें','Sync karein')+'</span>','startLogin()','prefAction logoutAction')
  const language='<label class=languageLine>'+pick('Reply language','भाषा','Bhasha')+'<select onchange="l=Number(this.value);window.sakhaAuth?.syncProfile?.();render()">'+['English','हिंदी','Hinglish'].map((name,i)=>'<option value="'+i+'" '+(l===i?'selected':'')+'>'+name+'</option>').join('')+'</select></label>'
  const anim='<label><input type=checkbox '+(motion?'checked':'')+' onchange="setMotion(this.checked)"> '+pick('Animations','एनिमेशन','Animations')+'</label>'
  const speedRow=btn(pick('Voice speed','आवाज़ की गति','Voice speed')+' · '+rate+'×','speed(this)','speed')
  const chatMemory='<label><input type=checkbox '+(memory?'checked':'')+' onchange="memory=this.checked;remember()"> '+pick('Remember chats here','बातचीत याद रखें','Chat yaad rakhein')+'</label>'
- const clearRow=historyList.length?btn(pick('Clear conversation','बातचीत मिटाएँ','Baatcheet mitayein'),'clearChat()','prefAction'):''
+ const clearRow=btn(pick('Clear conversation','बातचीत मिटाएँ','Baatcheet mitayein'),'clearChat()','prefAction')
  const logoutRow=confirmLogout
   ?'<div class=logoutCheck role=region aria-label="'+pick('Log out','लॉग आउट','Log out')+'"><strong>'+pick('Log out of this session?','इस सत्र से लॉग आउट करें?','Is session se log out karein?')+'</strong><p>'+pick('Returns to the welcome screen. Your saved diary and streak stay on this browser unless cleared.','आप शुरुआती स्क्रीन पर लौट आएँगे। जब तक साफ़ न करें, आपकी डायरी और लड़ी इस ब्राउज़र में सुरक्षित रहेंगी।','Aap welcome screen par laut aayenge. Jab tak clear na karein, aapki diary aur streak is browser mein rahengi.')+'</p><label class=logoutClear><input type=checkbox '+(clearDeviceData?'checked':'')+' onchange="clearDeviceData=this.checked"> '+pick('Also clear saved data on this browser','इस ब्राउज़र का सहेजा डेटा भी मिटाएँ','Browser ka saved data bhi mitayein')+'</label><div class=logoutActions><button class=logoutCancel onclick="confirmLogout=false;clearDeviceData=false;render()">'+pick('Cancel','रहने दें','Cancel')+'</button><button class=logoutConfirm onclick="logoutSession()">'+pick('Log out','लॉग आउट','Log out')+'</button></div></div>'
   :btn(pick('Log out','लॉग आउट','Log out')+(nick?'<span>'+esc(nick)+'</span>':''),'confirmLogout=true;render()','prefAction logoutAction')
- return '<h1>'+pick('Account','खाता','Account')+'</h1>'+streakBar()+'<div class=accountList>'+identityRow+language+voiceSwitch()+reminderBox()+anim+speedRow+chatMemory+clearRow+logoutRow+'</div>'
+ const group=(name,body)=>'<details class=prefGroup name=prefs><summary>'+name+'</summary><div class=prefBody>'+body+'</div></details>'
+ return '<h1>'+pick('Account','खाता','Account')+'</h1>'+streakBar()+'<div class=accountList>'+identityRow+language+voiceSwitch()+
+ group(pick('Daily reminders','रोज़ याद दिलाएँ','Daily reminders'),reminderBox())+
+ group(pick('Voice and animations','आवाज़ और एनिमेशन','Awaaz aur animations'),speedRow+anim+btn(pick('Replay welcome','स्वागत सुनें','Welcome sunein'),'finishWelcome(true)','prefAction')+btn(pick('Replay opening','फिर से देखें','Opening dekhein'),'playOpening(true)','prefAction'))+
+ group(pick('Privacy and sign out','गोपनीयता और लॉग आउट','Privacy aur logout'),chatMemory+clearRow+logoutRow)+'</div>'
 }
 
 const paths=[
@@ -1561,7 +1629,7 @@ async function send(){
 if(rec){rec.stop();return}
 let text=draft.trim().slice(0,1000);if(!text||busy){hint.innerText='Write a few words first.';return}
 if(rec){rec.abort();rec=null}
-const entry=s===12?{id:Date.now().toString(36)+Math.random().toString(36).slice(2),day:dayKey(),time:new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),text}:null
+const entry=s===12?{createdMs:Date.now(),pending:!!authUid,id:Date.now().toString(36)+Math.random().toString(36).slice(2),day:dayKey(),time:new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),text}:null
 if(entry){
  if(!journalWrite(list=>[entry,...list])){writing=true;render();return}
  if(typeof window!=='undefined')window.sakhaAuth?.saveDiaryEntry?.(entry)
@@ -1586,7 +1654,7 @@ historyList.push({role:'assistant',speech,text:response.crisis?crisisText():resp
 if(!entry&&!response.crisis&&!response.ended)reflect()
 if(response.crisis)previousChat=null
 if(entry&&!response.crisis){
- journalWrite(list=>list.map(x=>x.id===entry.id?{...x,reply:response.text,speech,verse:response.verse}:x))
+ journalWrite(list=>list.map(x=>x.id===entry.id?{...x,pending:!!authUid,reply:response.text,speech,verse:response.verse}:x))
  if(typeof window!=='undefined')window.sakhaAuth?.updateDiaryEntry?.({...entry,reply:response.text,verse:response.verse||''})
  busy=false;journalSaved=true;restoreChat();go(12)
  if(autoVoice&&typeof document!=='undefined'&&!document.hidden){
@@ -1606,10 +1674,10 @@ if(!draft&&s===10&&latest?.role==='assistant'&&typeof document!=='undefined'){
 showLatest()}
 }
 
-try{let prev=JSON.parse(localStorage.sakhaChat||'null');if(prev){memory=true;historyList=prev.historyList;if(!localStorage.flow2){l=prev.l;m=prev.m}}if(s===10&&!historyList.length)s=homeReady?11:5}catch{}
+try{let prev=JSON.parse(localStorage[scoped('sakhaChat')]||'null');if(prev){memory=true;historyList=prev.historyList;if(!localStorage.flow2){l=prev.l;m=prev.m}}if(s===10&&!historyList.length)s=homeReady?11:5}catch{}
 if(typeof window.addEventListener==='function'&&typeof location!=='undefined')window.addEventListener('hashchange',()=>{if(location.hash==='#birds')document.body.classList.add('birdPreview');if(['#opening','#birds'].includes(location.hash)){history.replaceState(null,'',location.pathname+location.search);playOpening(true);return}if(location.hash==='#onboarding'){history.replaceState(null,'',location.pathname+location.search);go(0)}})
 let showGreeting=false
-let phoneCode='+91',phoneNumber='',otpCode='',phoneStep='input',phoneError='',phoneBusy=false,authUid='',authPhone='',authEmail='',authReady=false
+let phoneCode='+91',phoneNumber='',otpCode='',phoneStep='input',phoneError='',phoneBusy=false
 function normalizePhone(code,num){
  const raw=String(num||'').trim()
  if(!raw)return ''
@@ -1702,12 +1770,13 @@ async function verifyPhoneOtp(){
  }
 }
 async function signInWithGoogleAccount(){
+ if(!validName(nick)){showSignUpError(pick('Enter your name first.','पहले अपना नाम लिखें।','Pehle apna naam likhein.'));return}
  if(phoneBusy||typeof window==='undefined'||!window.sakhaAuth?.signInGoogle)return
  phoneBusy=true;phoneError='';render()
  try{
   const user=await window.sakhaAuth.signInGoogle(nick.trim())
   if(!validName(nick)&&user?.displayName&&validName(user.displayName))nick=user.displayName.trim()
-  if(!validName(nick))nick='Sakha'
+  if(!validName(nick)){phoneBusy=false;showSignUpError('Enter your name to continue.');render();return}
   try{sessionStorage.sakhaName=nick}catch{}
   phoneBusy=false;phoneStep='input';otpCode='';phoneError=''
   go(homeReady?11:5)
@@ -1878,6 +1947,7 @@ let verse='<blockquote>कर्मण्येवाधिकारस्ते
 verseHTML='<details><summary>'+pick('Explore the teaching','श्लोक पढ़ें','Shloka padhein')+' · 2.47</summary>'+verse+'</details>'
 let reply='<article>'+answer[l]+(showVerse?verseHTML:'')+btn('Listen','say(window.spoken,this)','audio')+'</article>'
 function p(t){return "<p>"+t+"</p>"};let h=t=>'<h1>'+t+'</h1>',next=btn('Continue <b>→</b>')
+const openPref=s===14?Array.from(page.querySelectorAll(".prefGroup")).findIndex(el=>el.open):-1
 page.innerHTML=[
 h('Choose your language')+rows(['<span>English<small>Tell me about your day.</small></span>','<span lang=hi>हिंदी<small>आज आपका दिन कैसा रहा?</small></span>','<span>Hinglish<small>Aaj aapka din kaisa raha?</small></span>'],l,'l',['Aa','अ','Aअ'])+btn(pick('Continue','आगे बढ़ें','Aage badhein')+' <b>→</b>','go(3)'),
 h('Sample conversation')+'<aside>'+q+'</aside><article>'+intro+btn('Listen','say(window.introText,this)','audio')+'</article>'+(answered?'<aside>'+story[branch+1]+'</aside>'+reply+btn('View plans <b>→</b>')+btn('Change my reply','answered=false;render()',''):rows(story.slice(1,3),-1,'branch'))+btn('Another example','topic=1-topic;branch=0;answered=false;render();scrollTo(0,0)',''),
@@ -1893,6 +1963,7 @@ reminderScreen(),
 cardScreen()
  ,s===10?chat():'',s===11?home(verse,meaning):'',s===12?daily():'',s===13?stuck():'',s===14?account():'',s===15?cardScreen():'',s===16?progress():'',s===17?savedVerses():'',s===18?motionPreview():'',s===19?chants():''
 ][s]
+if(openPref>=0)page.querySelectorAll(".prefGroup")[openPref].open=true
 if(s===10)showLatest()
 if(typeof document!=='undefined'&&l===1&&[5,10].includes(s))page.querySelector('h1')?.setAttribute('lang','hi')
 if(typeof document!=='undefined'&&s===1&&answered)page.querySelector('aside:last-of-type')?.scrollIntoView({block:'start'})
@@ -1941,62 +2012,14 @@ import {
   collection,
   query,
   where,
-  limit,
-  getDoc,
-  getDocs,
+  limit, orderBy, documentId, startAfter, getDocsFromServer,
   getDocFromServer,
   setDoc,
   deleteDoc,
   serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
 
-const OperationType = {
-  CREATE: 'create',
-  UPDATE: 'update',
-  DELETE: 'delete',
-  LIST: 'list',
-  GET: 'get',
-  WRITE: 'write',
-};
-
-let app, auth, db;
-let recaptchaVerifier = null;
-let confirmationResult = null;
-let profileSyncTimer = null;
-let profileExists = false;
-
-function handleFirestoreError(error, operationType, path) {
-  const errInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth?.currentUser?.uid || null,
-      email: auth?.currentUser?.email || null,
-      emailVerified: auth?.currentUser?.emailVerified ?? null,
-      isAnonymous: auth?.currentUser?.isAnonymous ?? null,
-      tenantId: auth?.currentUser?.tenantId || null,
-      providerInfo: (auth?.currentUser?.providerData || []).map((p) => ({
-        providerId: p.providerId,
-        email: p.email,
-      })),
-    },
-    operationType,
-    path,
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
-}
-
-async function testConnection() {
-  if (!db) return;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
+let app, auth, db, recaptchaVerifier=null, confirmationResult=null, profileSyncTimer=null
 function buildProfilePayload(uid, isCreate) {
   const user = auth?.currentUser;
   const payload = {
@@ -2017,158 +2040,130 @@ function buildProfilePayload(uid, isCreate) {
   return payload;
 }
 
-async function flushProfileSync() {
-  const uid = auth?.currentUser?.uid;
-  if (!db || !uid) return;
-  const path = `users/${uid}/private/profile`;
-  try {
-    const ref = doc(db, 'users', uid, 'private', 'profile');
-    if (profileExists) {
-      const data = buildProfilePayload(uid, false);
-      delete data.ownerId;
-      await setDoc(ref, data, { merge: true });
-    } else {
-      await setDoc(ref, buildProfilePayload(uid, true));
-      profileExists = true;
-    }
-  } catch (error) {
-    handleFirestoreError(error, profileExists ? OperationType.UPDATE : OperationType.CREATE, path);
-  }
+// Each queue belongs to exactly one authenticated session. Async continuations
+// must still hold that session before touching the UI or its local cache.
+let channel
+function active(c){
+ return !!c && c===channel && c.epoch===accountEpoch && c.uid===authUid && auth?.currentUser?.uid===c.uid
 }
-
-function syncProfile() {
-  if (!auth?.currentUser?.uid) return;
-  clearTimeout(profileSyncTimer);
-  profileSyncTimer = setTimeout(() => { flushProfileSync().catch(() => {}); }, 800);
+function requireActive(c){
+ if(!active(c))throw Error('Account changed')
 }
-
-async function loadCloudAccount(user) {
-  if (!db || !user?.uid) return;
-  const uid = user.uid;
-  const profilePath = `users/${uid}/private/profile`;
-  try {
-    const ref = doc(db, 'users', uid, 'private', 'profile');
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      profileExists = true;
-      const d = snap.data();
-      if (!nick && typeof d.displayName === 'string' && validName(d.displayName)) {
-        nick = d.displayName.trim();
-        try { sessionStorage.sakhaName = nick; } catch {}
-      }
-      if ([0, 1, 2].includes(d.language)) l = d.language;
-      if ([3, 5, 7].includes(d.goal)) goal = d.goal;
-      if (typeof d.trackDays === 'boolean') trackDays = d.trackDays;
-      if (Array.isArray(d.days)) {
-        d.days.filter(Number.isInteger).forEach((day) => days.add(day));
-      }
-      if (Array.isArray(d.bookmarks)) {
-        bookmarks = [...new Set([...bookmarks, ...d.bookmarks.filter((id) => verses.some((v) => v[0] === id))])];
-      }
-      const parsedChant = Number(d.japaChant);
-      if (Number.isInteger(parsedChant) && parsedChant >= 0 && parsedChant < mantras.length && japaCount === 0 && japaRounds === 0) {
-        chantId = parsedChant;
-      }
-      if (Number.isInteger(d.japaCount) && d.japaCount > japaCount && d.japaCount <= 108) japaCount = d.japaCount;
-      if (Number.isInteger(d.japaRounds) && d.japaRounds > japaRounds) japaRounds = d.japaRounds;
-      try {
-        localStorage.sakhaProgress = JSON.stringify({ days: [...days], saved: bookmarks, goal, track: trackDays });
-        localStorage.sakhaJapa = JSON.stringify({ chant: chantId, count: japaCount, rounds: japaRounds, sound: japaSound });
-      } catch {}
-    } else {
-      profileExists = false;
-      await setDoc(ref, buildProfilePayload(uid, true));
-      profileExists = true;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, profilePath);
-  }
-
-  const diaryPath = `users/${uid}/diary`;
-  try {
-    const q = query(collection(db, 'users', uid, 'diary'), where('ownerId', '==', uid), limit(50));
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      const cloudEntries = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          day: data.day,
-          time: data.time || '',
-          text: data.text,
-          ...(data.reply ? { reply: data.reply } : {}),
-          ...(data.verse ? { verse: data.verse } : {}),
-        };
-      });
-      journalWrite((localList) => {
-        const byId = new Map(localList.map((x) => [x.id, x]));
-        cloudEntries.forEach((item) => {
-          if (item.id && item.text && item.day) byId.set(item.id, item);
-        });
-        return [...byId.values()];
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, diaryPath);
-  }
-  render();
+function deletes(){return JSON.parse(localStorage[scoped('pendingDeletes')]||'[]')}
+function markReady(c){
+ if(active(c))setSync(c.failed?'error':c.pending||c.dirty?'pending':'ready')
 }
-
-async function saveDiaryEntry(entry) {
-  const uid = auth?.currentUser?.uid;
-  if (!db || !uid || !entry?.id) return;
-  const entryId = String(entry.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-  if (!entryId) return;
-  const path = `users/${uid}/diary/${entryId}`;
-  try {
-    const payload = {
-      ownerId: uid,
-      day: String(entry.day || dayKey()).slice(0, 40),
-      time: String(entry.time || '').slice(0, 24),
-      text: String(entry.text || '').slice(0, 1000),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
-    if (entry.reply) payload.reply = String(entry.reply).slice(0, 1500);
-    if (entry.verse) payload.verse = String(entry.verse).slice(0, 16);
-    await setDoc(doc(db, 'users', uid, 'diary', entryId), payload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+function enqueue(c,task){
+ if(!active(c))return
+ c.pending++
+ markReady(c)
+ c.tail=c.tail.then(async()=>{
+  requireActive(c)
+  await task(c)
+ }).catch(()=>{if(active(c))c.failed=true}).finally(()=>{c.pending--;markReady(c)})
+ return c.tail
 }
-
-async function updateDiaryEntry(entry) {
-  const uid = auth?.currentUser?.uid;
-  if (!db || !uid || !entry?.id) return;
-  const entryId = String(entry.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-  if (!entryId) return;
-  const path = `users/${uid}/diary/${entryId}`;
-  try {
-    const payload = {
-      text: String(entry.text || '').slice(0, 1000),
-      updatedAt: serverTimestamp(),
-    };
-    if (entry.reply) payload.reply = String(entry.reply).slice(0, 1500);
-    if (entry.verse) payload.verse = String(entry.verse).slice(0, 16);
-    await setDoc(doc(db, 'users', uid, 'diary', entryId), payload, { merge: true });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+function cacheProfile(d){
+ if(typeof d.displayName==='string'&&validName(d.displayName))nick=d.displayName.trim()
+ if([0,1,2].includes(d.language))l=d.language
+ if([3,5,7].includes(d.goal))goal=d.goal
+ trackDays=d.trackDays!==false
+ days=new Set(trackDays?(d.days||[]).filter(Number.isInteger):[])
+ bookmarks=(d.bookmarks||[]).filter(id=>verses.some(v=>v[0]===id))
+ if(mantras[Number(d.japaChant)])chantId=Number(d.japaChant)
+ japaCount=d.japaCount||0;japaRounds=d.japaRounds||0
+ localStorage[scoped('sakhaProgress')]=JSON.stringify({days:[...days],saved:bookmarks,goal,track:trackDays})
+ localStorage[scoped('sakhaJapa')]=JSON.stringify({chant:chantId,count:japaCount,rounds:japaRounds,sound:japaSound})
 }
-
-async function deleteDiaryEntry(id) {
-  const uid = auth?.currentUser?.uid;
-  if (!db || !uid || !id) return;
-  const entryId = String(id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
-  if (!entryId) return;
-  const path = `users/${uid}/diary/${entryId}`;
-  try {
-    await deleteDoc(doc(db, 'users', uid, 'diary', entryId));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
+async function writeProfile(c){
+ requireActive(c)
+ const ref=doc(db,'users',c.uid,'private','profile')
+ const snap=await getDocFromServer(ref)
+ requireActive(c)
+ if(snap.exists()&&!c.dirty){cacheProfile(snap.data());return}
+ const rev=c.rev
+ const data=buildProfilePayload(c.uid,!snap.exists())
+ await setDoc(ref,data,{merge:true})
+ requireActive(c)
+ if(c.rev===rev){
+  c.dirty=false
+  localStorage.removeItem(scoped('profileDirty'))
+ }
 }
-
+function syncProfile(){
+ const c=channel
+ if(!active(c))return
+ c.dirty=true;c.rev++
+ try{localStorage[scoped('profileDirty')]='1'}catch{c.failed=true}
+ markReady(c)
+ clearTimeout(profileSyncTimer)
+ profileSyncTimer=setTimeout(()=>enqueue(c,writeProfile),600)
+}
+function diaryRef(c,id){return doc(db,'users',c.uid,'diary',id)}
+async function flushDiary(c){
+ requireActive(c)
+ for(const id of deletes()){
+  requireActive(c)
+  await deleteDoc(diaryRef(c,id))
+  requireActive(c)
+  localStorage[scoped('pendingDeletes')]=JSON.stringify(deletes().filter(key=>key!==id))
+ }
+ for(const item of journalRead().filter(x=>x.pending)){
+  requireActive(c)
+  const ref=diaryRef(c,item.id)
+  const snap=await getDocFromServer(ref)
+  requireActive(c)
+  const latest=journalRead().find(x=>x.id===item.id)
+  if(!latest||!latest.pending||deletes().includes(item.id))continue
+  const data={text:latest.text,updatedAt:serverTimestamp()}
+  if(!snap.exists())Object.assign(data,{ownerId:c.uid,day:latest.day,time:latest.time||'',createdAt:serverTimestamp()})
+  if(latest.reply)data.reply=latest.reply
+  if(latest.verse)data.verse=String(latest.verse)
+  await setDoc(ref,data,{merge:true})
+  requireActive(c)
+  if(!journalWrite(list=>list.map(x=>x.id===latest.id&&x.reply===latest.reply&&x.text===latest.text?{...x,pending:false}:x)))throw Error('Cache full')
+ }
+}
+function queueDiary(){return enqueue(channel,flushDiary)}
+async function readDiary(c){
+ const remote=[]
+ let cursor
+ do{
+  requireActive(c)
+  const filters=[where('ownerId','==',c.uid),orderBy(documentId())]
+  if(cursor)filters.push(startAfter(cursor))
+  const result=await getDocsFromServer(query(collection(db,'users',c.uid,'diary'),...filters,limit(50)))
+  requireActive(c)
+  for(const row of result.docs){
+   const data=row.data()
+   remote.push({id:row.id,day:data.day,time:data.time||'',text:data.text,reply:data.reply||'',verse:data.verse||'',createdMs:data.createdAt?.toMillis?.()||0})
+  }
+  cursor=result.docs.length===50?result.docs.at(-1):null
+ }while(cursor)
+ const removed=new Set(deletes())
+ if(!journalWrite(list=>{
+  const byId=new Map(remote.map(x=>[x.id,x]))
+  for(const local of list){
+   if(local.pending)byId.set(local.id,local)
+   else if(local.speech&&byId.get(local.id)?.reply===local.reply)byId.get(local.id).speech=local.speech
+  }
+  return [...byId.values()].filter(x=>!removed.has(x.id)).sort((a,b)=>Date.parse(b.day)-Date.parse(a.day)||b.createdMs-a.createdMs)
+ }))throw Error('Cache full')
+}
+function startSync(){
+ if(!authUid||auth?.currentUser?.uid!==authUid)return
+ clearTimeout(profileSyncTimer)
+ const c=channel={uid:authUid,epoch:accountEpoch,pending:0,rev:0,dirty:false,failed:false,tail:Promise.resolve()}
+ try{c.dirty=localStorage[scoped('profileDirty')]==='1'}catch{c.failed=true}
+ enqueue(c,writeProfile)
+ enqueue(c,flushDiary)
+ enqueue(c,readDiary)
+ return c.tail.then(()=>{
+  if(active(c)&&!busy&&!phoneBusy&&!draft&&!rec&&!playing&&[11,12,14,16,17,19].includes(s))render()
+ })
+}
+window.addEventListener('online',()=>{if(authUid)startSync()})
+window.addEventListener('offline',()=>{if(authUid)setSync('error')})
 async function initFirebase() {
   try {
     const cfg = await fetch('/firebase-applet-config.json').then((r) => (r.ok ? r.json() : null));
@@ -2176,26 +2171,19 @@ async function initFirebase() {
     app = initializeApp(cfg);
     auth = getAuth(app);
     db = getFirestore(app, cfg.firestoreDatabaseId);
-    testConnection();
-
     onAuthStateChanged(auth, (user) => {
-      authReady = true;
-      if (user) {
-        authUid = user.uid;
-        authPhone = user.phoneNumber || '';
-        authEmail = user.email || '';
-        if (!nick && user.displayName && validName(user.displayName)) {
-          nick = user.displayName.trim();
-          try { sessionStorage.sakhaName = nick; } catch {}
-        }
-        loadCloudAccount(user).catch(() => {});
-      } else {
-        authUid = '';
-        authPhone = '';
-        authEmail = '';
-        profileExists = false;
+      authReady=true
+      if(!user){
+        if(authUid){switchAccount('');nick='';try{sessionStorage.removeItem('sakhaName')}catch{};go(0)}
+        return
       }
-      render();
+      const enteringName=phoneBusy?nick:''
+      switchAccount(user.uid)
+      authPhone=user.phoneNumber||''
+      authEmail=user.email||''
+      nick=enteringName||(validName(user.displayName||'')?user.displayName:'')
+      if(!busy)render()
+      startSync()
     });
   } catch (err) {
     console.error('Firebase init skipped:', err);
@@ -2222,7 +2210,7 @@ window.sakhaAuth = {
       try { await updateProfile(cred.user, { displayName }); } catch {}
     }
     confirmationResult = null;
-    if (cred.user) await flushProfileSync().catch(() => {});
+
     return cred.user;
   },
   async signInGoogle(displayName) {
@@ -2231,7 +2219,7 @@ window.sakhaAuth = {
     if (displayName && cred.user && !cred.user.displayName) {
       try { await updateProfile(cred.user, { displayName }); } catch {}
     }
-    if (cred.user) await flushProfileSync().catch(() => {});
+
     return cred.user;
   },
   async signOut() {
@@ -2244,9 +2232,7 @@ window.sakhaAuth = {
     if (auth?.currentUser) await signOut(auth);
   },
   syncProfile,
-  saveDiaryEntry(e) { saveDiaryEntry(e).catch(() => {}); },
-  updateDiaryEntry(e) { updateDiaryEntry(e).catch(() => {}); },
-  deleteDiaryEntry(id) { deleteDiaryEntry(id).catch(() => {}); },
+  saveDiaryEntry: queueDiary, updateDiaryEntry: queueDiary, deleteDiaryEntry: queueDiary, retry:startSync
 };
 
 initFirebase();
