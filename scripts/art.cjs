@@ -16,6 +16,8 @@ for(const [i,v] of vs.entries())for(let lang=0;lang<3;lang++)for(let square of [
  draw(c,{day:21000+i,v,theme:i%5},lang,square)
  assert.equal(c.width,1080);assert.equal(c.height,square?1080:1920)
  assert(lines.includes(v[1])&&lines.includes(v[2])&&lines.join(' ').includes(v[lang+3]))
+ assert(lines.includes('Sakha')&&lines.includes('Bhagavad Gita · '+v[0]))
+ assert(!lines.some(line=>/https?:|www[.]|[.](org|com|site)\b/i.test(line)))
  tested++
 }
 console.log(tested,'renders checked')

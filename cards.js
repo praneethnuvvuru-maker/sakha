@@ -1,4 +1,3 @@
-const scriptureURL='sanskritdocuments.org/doc_giitaa/bhagvadnew.html'
 let seed=Math.floor(Math.random()*2147483646)+1
 try{seed=Number(localStorage.sakhaDaySeed)||seed;localStorage.sakhaDaySeed=seed}catch{}
 function cardFor(date,user){
@@ -64,7 +63,6 @@ function drawCard(canvas,info,lang,isSquare){
  label(v[1],sy,isSquare?39:44,'#ffe5af',true)
  label(v[2],sy+(isSquare?60:76),isSquare?39:44,'#ffe5af',true)
  label('Bhagavad Gita · '+v[0],sy+(isSquare?133:167),isSquare?33:38,'#fff6e5')
- label(scriptureURL,h-(isSquare?40:162),29,'#fff2dd')
 }
 function cardScreen(){
  return '<h1>'+(selectedVerse===null?'Today’s card':'Saved verse')+'</h1><div class=formats>'+['Story · 9:16','Square · 1:1'].map((t,i)=>'<button aria-pressed="'+(square===!!i)+'" onclick="square='+!!i+';render()">'+t+'</button>').join('')+'</div><img id=previewImage alt="Daily Bhagavad Gita card" hidden><div id=cardStatus role=status>Preparing image…</div><div id=actions hidden>'+btn('Share image','shareDaily()')+'<div class=saveLinks><a id=downloadCard>Save image</a><a id=wa target=_blank rel=noopener>WhatsApp text</a></div><p class=note>For WhatsApp Status or Facebook Stories, choose Story. Save the image and add it from your gallery if the destination is missing.</p></div>'+(s===9?btn('Go home · Hear your welcome','finishWelcome()')+voicePanel():btn('Go home','go(11)',''))
