@@ -1,12 +1,9 @@
 {
-  "projectId": "perfect-quota-h2b0k",
-  "appId": "1:197628050597:web:dad26a8db60dfd6556e14c",
-  "apiKey": "AIzaSyDlEQWPvICj-DAnT6jy5ez82Xu3H5Vh01E",
-  "authDomain": "perfect-quota-h2b0k.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-sakha-d74db54d-5ddf-4d20-b926-a4997c730031",
-  "storageBucket": "perfect-quota-h2b0k.firebasestorage.app",
-  "messagingSenderId": "197628050597",
-  "measurementId": "",
-  "oAuthClientId": "197628050597-5q6pe2href4u9ihdm4rpqtdb0e93hlvv.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "sakha-7be29",
+  "appId": "1:362150465021:web:09d16029914922c8a15d94",
+  "apiKey": "AIzaSyBYY9j_REEC_4skyuRTjy0_TSzmAWyRx0E",
+  "authDomain": "sakha-7be29.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "sakha-7be29.firebasestorage.app",
+  "messagingSenderId": "362150465021"
 }
